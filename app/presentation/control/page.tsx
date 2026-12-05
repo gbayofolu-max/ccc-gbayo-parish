@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAutoMode } from "@/lib/voice/useAutoMode";
 import AutoPanel from "@/components/presentation/AutoPanel";
+import QuickSuggestions from "@/components/presentation/QuickSuggestions";
 import { BOOK_NAMES, canonicalBook } from "@/lib/voice/parseSpoken";
 import ProjectorScreen, { COLUMN_MARK, type ScreenCommand } from "@/components/presentation/ProjectorScreen";
 
@@ -257,6 +258,7 @@ export default function PresentationControlPage() {
   const [tab, setTab] = useState<Tab>("verse");
 
   const [quick, setQuick] = useState("");
+  const [searchNow, setSearchNow] = useState(0);
   const [autoShow, setAutoShow] = useState(true);
 
   const [book, setBook] = useState("");
@@ -457,7 +459,7 @@ export default function PresentationControlPage() {
   function runQuick() {
     const parsed = parseQuick(quick);
     if (!parsed) {
-      setStatus('Try "gen 3:1", "john 3:16-18" or "hymn 5".');
+      setSearchNow((n) => n + 1);
       return;
     }
     if (parsed.kind === "hymn") {
@@ -745,7 +747,7 @@ export default function PresentationControlPage() {
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
               className={inputClass}
-              placeholder='Type "gen 3:1", "john 3:16-18" or "hymn 5", then press Enter'
+              placeholder="Hymn number, reference, hymn title or any words"
               value={quick}
               onChange={(e) => setQuick(e.target.value)}
               onKeyDown={(e) => {
@@ -759,6 +761,26 @@ export default function PresentationControlPage() {
               Go
             </button>
           </div>
+          <QuickSuggestions
+            query={quick}
+            searchNow={searchNow}
+            onPickHymn={(n) => {
+              setTab("hymn");
+              setHymnNumber(n);
+              setQuick("");
+              lookupHymn(n, hymnLanguage, true);
+            }}
+            onPickVerse={(v) => {
+              const b = canonicalBook(v.book) ?? v.book;
+              setTab("verse");
+              setBook(b);
+              setChapter(v.chapter);
+              setVerseStart(v.verseStart);
+              setVerseEnd(v.verseEnd);
+              setQuick("");
+              lookupVerse({ book: b, chapter: v.chapter, verseStart: v.verseStart, verseEnd: v.verseEnd }, true, v.language);
+            }}
+          />
           <label className="mt-3 flex items-center gap-2 text-sm text-navy">
             <input type="checkbox" checked={autoShow} onChange={(e) => setAutoShow(e.target.checked)} className="h-4 w-4 accent-navy" />
             Show on the screen straight away (otherwise it opens as a preview first)
