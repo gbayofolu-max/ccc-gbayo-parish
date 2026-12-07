@@ -14,6 +14,7 @@ const navLinks = [
   { name: 'Sermons', href: '/mother-celestial/sermons' },
   { name: 'Lessons', href: '/lessons' },
   { name: 'Contact Us', href: '/contact' },
+  { name: 'Admin', href: '/admin' },
 ];
 
 export default function MobileMenu() {

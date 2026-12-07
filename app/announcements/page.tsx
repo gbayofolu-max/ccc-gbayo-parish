@@ -1,4 +1,4 @@
-import { announcements } from "@/data/announcements";
+import { getAnnouncements } from "@/lib/announcements";
 import { PdfViewer } from "@/components/PdfViewer";
 
 export const metadata = {
@@ -6,7 +6,13 @@ export const metadata = {
   description: "Download the latest church announcements, hymn PDFs, Bible-lesson PDFs and sermon slide decks.",
 };
 
-export default function AnnouncementsPage() {
+// The announcements are read when the page is built and refreshed at most once a minute, so a change made on the Presentation Control page
+// appears here shortly afterwards.
+export const revalidate = 60;
+
+export default async function AnnouncementsPage() {
+  const announcements = await getAnnouncements();
+
   return (
     <section className="max-w-5xl mx-auto px-4 py-12 bg-slate-50 min-h-screen">
       <h1 className="text-3xl md:text-4xl font-serif text-navy mb-8 text-center font-bold">
@@ -34,6 +40,9 @@ export default function AnnouncementsPage() {
               </time>
             </header>
 
+            {a.body && (
+              <p className="mb-4 whitespace-pre-line text-gray-700">{a.body.replace(/\n\s*---+\s*\n/g, "\n\n")}</p>
+            )}
 
             {a.pdfUrl && <PdfViewer pdfUrl={a.pdfUrl} title={a.title} />}
 

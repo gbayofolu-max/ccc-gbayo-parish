@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAutoMode } from "@/lib/voice/useAutoMode";
 import AutoPanel from "@/components/presentation/AutoPanel";
+import AnnouncementManager from "@/components/presentation/AnnouncementManager";
 import QuickSuggestions from "@/components/presentation/QuickSuggestions";
 import { BOOK_NAMES, canonicalBook } from "@/lib/voice/parseSpoken";
 import ProjectorScreen, { COLUMN_MARK, type ScreenCommand } from "@/components/presentation/ProjectorScreen";
@@ -889,6 +890,13 @@ export default function PresentationControlPage() {
                 <button onClick={handleCustomPreview} className="w-full rounded-lg bg-gold px-4 py-2 font-semibold text-navy">
                   {autoShow ? "Show" : "Preview"}
                 </button>
+                <AnnouncementManager
+                  title={customTitle}
+                  body={customBody}
+                  setTitle={setCustomTitle}
+                  setBody={setCustomBody}
+                  onShow={(t, b) => applyResult({ content_type: "announcement", title: t || null, body_text: b, reference: null, language: null, verses: null }, true)}
+                />
               </div>
             )}
 

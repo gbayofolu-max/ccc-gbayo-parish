@@ -13,7 +13,9 @@ export async function updateSession(request: NextRequest) {
           return request.cookies.getAll();
         },
         setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+          cookiesToSet.forEach(({ name, value }) =>
+            request.cookies.set(name, value)
+          );
           supabaseResponse = NextResponse.next({ request });
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(name, value, options)
@@ -28,17 +30,24 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const path = request.nextUrl.pathname;
-  const isLoginPath = path === "/admin/login";
 
-  if (!isLoginPath && !user) {
+  // These pages must be reachable before authentication.
+  // They do not grant access to protected admin pages.
+  const publicAuthPaths = [
+    "/admin/login",
+    "/admin/forgot-password",
+    "/admin/reset-password",
+  ];
+  const isPublicAuthPath = publicAuthPaths.includes(path);
+
+  if (!isPublicAuthPath && !user) {
     const url = request.nextUrl.clone();
     url.pathname = "/admin/login";
     url.searchParams.set("redirectTo", path);
     return NextResponse.redirect(url);
   }
 
-  if (user && !isLoginPath) {
-    // The signed-in person's own role (the admin_users table lets each user read only their own row).
+  if (user && !isPublicAuthPath) {
     const { data: row } = await supabase
       .from("admin_users")
       .select("role")
@@ -47,7 +56,6 @@ export async function updateSession(request: NextRequest) {
 
     const role = row?.role;
 
-    // Signed in but not on the team list: no access to anything protected.
     if (role !== "admin" && role !== "operator") {
       const url = request.nextUrl.clone();
       url.pathname = "/admin/login";

@@ -1,16 +1,26 @@
 "use client";
 
 import { useState, Suspense } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTo = searchParams?.get("redirectTo") || "/admin";
+
+  const requestedRedirect = searchParams?.get("redirectTo");
+  const redirectTo =
+    requestedRedirect?.startsWith("/") &&
+    !requestedRedirect.startsWith("//")
+      ? requestedRedirect
+      : "/admin";
+
+  const denied = searchParams?.get("denied") === "1";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -44,6 +54,12 @@ function LoginForm() {
         </h1>
         <p className="mb-6 text-center text-sm text-white/60">Admin Sign In</p>
 
+        {denied && (
+          <p className="mb-4 text-sm text-red-400">
+            Your account does not have permission to access that area.
+          </p>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-white/60">
@@ -52,22 +68,43 @@ function LoginForm() {
             <input
               type="email"
               required
+              autoComplete="username"
               className="w-full rounded-lg border border-white/20 bg-navy px-3 py-2 text-white placeholder:text-white/30 focus:border-gold focus:outline-none"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
           </div>
+
           <div>
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-white/60">
               Password
             </label>
-            <input
-              type="password"
-              required
-              className="w-full rounded-lg border border-white/20 bg-navy px-3 py-2 text-white placeholder:text-white/30 focus:border-gold focus:outline-none"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                autoComplete="current-password"
+                className="w-full rounded-lg border border-white/20 bg-navy px-3 py-2 pr-20 text-white placeholder:text-white/30 focus:border-gold focus:outline-none"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((current) => !current)}
+                className="absolute inset-y-0 right-3 text-xs font-semibold text-gold hover:text-white"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+            <div className="mt-2 text-right">
+              <Link
+                href="/admin/forgot-password"
+                className="text-xs text-gold hover:text-white underline underline-offset-4"
+              >
+                Forgot password?
+              </Link>
+            </div>
           </div>
 
           {error && <p className="text-sm text-red-400">{error}</p>}
