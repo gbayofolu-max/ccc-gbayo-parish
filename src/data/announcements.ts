@@ -21,7 +21,7 @@ export const announcements: Announcement[] = [
     date: "2024-01-01",
     description:
       "The official constitution of the Celestial Church of Christ – Gbayo Parish.",
-    pdfUrl: "/announcements/constitution.pdf",
+    pdfUrl: "/legacy/constitution.pdf",
   },
   {
     id: 101,
@@ -29,7 +29,7 @@ export const announcements: Announcement[] = [
     date: "2024-02-01",
     description:
       "A collection of hymns used in worship at Gbayo Parish.",
-    pdfUrl: "/announcements/hymn.pdf",
+    pdfUrl: "/hymns/CCC-Hymns.pdf",
   },
   {
     id: 102,
@@ -37,7 +37,7 @@ export const announcements: Announcement[] = [
     date: "2024-03-01",
     description:
       "Weekly Bible‑lesson hand‑out. Download the PDF to follow along.",
-    pdfUrl: "/announcements/bible-lesson.pdf",
+    pdfUrl: "/lessons/bible-lesson.pdf",
   },
 
   // --------------------------------------------------------------

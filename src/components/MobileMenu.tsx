@@ -21,7 +21,14 @@ export default function MobileMenu() {
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
-    document.body.style.overflow = isOpen ? 'hidden' : 'unset';
+    if (!isOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
   }, [isOpen]);
 
   return (
@@ -45,11 +52,12 @@ export default function MobileMenu() {
 
       {/* Sidebar */}
       <aside
-        className={`mobile-menu-sidebar lg:hidden fixed top-0 right-0 z-[70] h-full w-72 bg-white shadow-2xl transform transition-transform duration-300 ease-in-out ${
+        id="mobile-navigation-sidebar"
+        className={`mobile-menu-sidebar lg:hidden fixed top-0 right-0 z-[70] flex h-dvh max-h-dvh w-72 max-w-[85vw] flex-col overflow-hidden bg-white shadow-2xl transform transition-transform duration-300 ease-in-out ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between p-5 border-b border-gold/20 bg-gradient-to-r from-navy to-navy-mid">
+        <div className="flex shrink-0 items-center justify-between p-5 border-b border-gold/20 bg-gradient-to-r from-navy to-navy-mid">
           <div>
             <h2 className="text-xl font-serif font-bold text-gold">CCC GBAYO</h2>
             <span className="text-white/70 text-xs italic">Digital Sanctuary</span>
@@ -62,7 +70,11 @@ export default function MobileMenu() {
           </button>
         </div>
 
-        <nav className="mt-2 px-3 space-y-1">
+        <nav
+          aria-label="Mobile navigation"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y px-3 pt-2 pb-4 space-y-1"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
           {navLinks.map((link) => (
             <Link
               key={link.href}
@@ -78,7 +90,7 @@ export default function MobileMenu() {
           ))}
         </nav>
 
-        <div className="absolute bottom-6 left-0 w-full px-6 text-center">
+        <div className="shrink-0 border-t border-gray-100 bg-white px-6 py-4 text-center">
           <p className="text-[10px] text-gray-400 uppercase tracking-widest">
             © {new Date().getFullYear()} CCC Gbayo Parish
           </p>

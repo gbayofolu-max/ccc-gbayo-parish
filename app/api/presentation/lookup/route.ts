@@ -1,8 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { BOOK_ORDER, resolveBookName, fetchVersesFromSource } from "@/ai/bible/lookup";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { requireRole } from "@/lib/auth/roles";
 
 export async function POST(req: NextRequest) {
+  // Only signed-in admins and operators may use presentation lookups.
+  const access = await requireRole(["admin", "operator"]);
+  if (!access.ok) {
+    return NextResponse.json({ error: access.error }, { status: access.status });
+  }
+
   const body = await req.json();
 
   if (body.type === "verse") {

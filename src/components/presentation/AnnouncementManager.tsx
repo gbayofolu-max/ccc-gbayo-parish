@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
 
 // Under the Announcement form on the Presentation Control page: the saved announcements (the same ones the website's Announcements page shows).
 // Load one to edit it, show it on the projector, save changes, or delete it. The Title and Message boxes above are what gets saved.
@@ -23,6 +22,7 @@ interface Props {
   setBody: (value: string) => void;
   onShow: (title: string, body: string) => void;
   initialList?: SavedAnnouncement[]; // for testing only
+  allowShow?: boolean;
 }
 
 const inputClass = "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-navy placeholder:text-gray-400 focus:border-gold focus:outline-none focus:ring-1 focus:ring-gold";
@@ -31,12 +31,10 @@ const small = "rounded-lg border border-navy/20 bg-white px-3 py-1.5 text-xs fon
 const today = () => new Date().toISOString().slice(0, 10);
 
 async function call(method: "GET" | "POST" | "PUT" | "DELETE", id?: string, payload?: unknown) {
-  const { data } = await createClient().auth.getSession();
-  const token = data?.session?.access_token;
-  if (!token) throw new Error("Sign in first.");
   const res = await fetch(`/api/announcements${id ? `?id=${encodeURIComponent(id)}` : ""}`, {
     method,
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
     body: payload ? JSON.stringify(payload) : undefined,
   });
   const body = await res.json().catch(() => ({}));
@@ -44,8 +42,17 @@ async function call(method: "GET" | "POST" | "PUT" | "DELETE", id?: string, payl
   return body;
 }
 
-export default function AnnouncementManager({ title, body, setTitle, setBody, onShow, initialList = [] }: Props) {
+export default function AnnouncementManager({
+  title,
+  body,
+  setTitle,
+  setBody,
+  onShow,
+  initialList = [],
+  allowShow = true,
+}: Props) {
   const [list, setList] = useState<SavedAnnouncement[]>(initialList);
+  const [canManage, setCanManage] = useState(false);
   const [state, setState] = useState<"idle" | "loading">("idle");
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");
@@ -60,6 +67,7 @@ export default function AnnouncementManager({ title, body, setTitle, setBody, on
     try {
       const result = await call("GET");
       setList(Array.isArray(result.announcements) ? result.announcements : []);
+      setCanManage(result.canManage === true);
       setProblem("");
     } catch (error) {
       setProblem(error instanceof Error ? error.message : "Could not load the announcements.");
@@ -131,13 +139,13 @@ export default function AnnouncementManager({ title, body, setTitle, setBody, on
     <div className="mt-2 space-y-4 border-t border-gray-200 pt-4">
       <div>
         <h3 className="font-serif text-lg font-bold text-navy">Saved announcements</h3>
-        <p className="text-xs text-navy-light/60">The same list the website&apos;s Announcements page shows. Load one to edit it, or show it on the screen.</p>
+        <p className="text-xs text-navy-light/60">{canManage ? "Manage the announcements displayed on the parish website." : "Select a saved announcement to display it on the projector. Editing is restricted to administrators."}</p>
       </div>
 
       {problem && <p className="text-sm text-red-600">{problem}</p>}
       {message && <p className="text-sm font-semibold text-green-700">{message}</p>}
       {state === "loading" && list.length === 0 && <p className="text-xs text-navy-light/60">Loading...</p>}
-      {state === "idle" && !problem && list.length === 0 && <p className="text-xs text-navy-light/60">Nothing saved yet. Write one above and press Save to website.</p>}
+      {state === "idle" && !problem && list.length === 0 && <p className="text-xs text-navy-light/60">{canManage ? "Nothing saved yet. Create an announcement below." : "There are no saved announcements to display."}</p>}
 
       <ul className="space-y-2">
         {list.map((a) => (
@@ -151,20 +159,27 @@ export default function AnnouncementManager({ title, body, setTitle, setBody, on
             </div>
             {a.body && <p className="mt-1 line-clamp-2 whitespace-pre-line text-xs text-navy-light/70">{a.body}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
-              <button className={small} onClick={() => onShow(a.title, a.body || a.title)}>
-                Show on screen
-              </button>
-              <button className={small} onClick={() => load(a)}>
-                Load to edit
-              </button>
-              <button className={`${small} border-red-300 text-red-700`} onClick={() => remove(a)}>
-                Delete
-              </button>
+              {allowShow && (
+                <button className={small} onClick={() => onShow(a.title, a.body || a.title)}>
+                  Show on screen
+                </button>
+              )}
+              {canManage && (
+                <>
+                  <button className={small} onClick={() => load(a)}>
+                    Load to edit
+                  </button>
+                  <button className={`${small} border-red-300 text-red-700`} onClick={() => remove(a)}>
+                    Delete
+                  </button>
+                </>
+              )}
             </div>
           </li>
         ))}
       </ul>
 
+      {canManage && (
       <div className="space-y-3 rounded-xl bg-gray-50 p-3">
         <p className="text-xs font-semibold uppercase tracking-wide text-navy-light/70">{editingId ? "Editing a saved announcement" : "Save this announcement to the website"}</p>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -199,6 +214,7 @@ export default function AnnouncementManager({ title, body, setTitle, setBody, on
           </button>
         </div>
       </div>
+      )}
     </div>
   );
 }

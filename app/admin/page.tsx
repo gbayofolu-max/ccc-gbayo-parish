@@ -45,7 +45,7 @@ export default async function AdminDashboardPage() {
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {/* A */}
-          <div className={comingSoonClass}>
+          <Link href="/admin/announcements" className={cardClass}>
             <h2 className="font-serif text-lg font-bold text-navy">
               Announcements
             </h2>
@@ -53,9 +53,9 @@ export default async function AdminDashboardPage() {
               Publish and manage parish announcements and important notices.
             </p>
             <p className="mt-3 text-xs font-semibold text-dark-gold">
-              Coming soon
+              Manage announcements →
             </p>
-          </div>
+          </Link>
 
           {/* C */}
           <Link href="/admin/settings" className={cardClass}>
