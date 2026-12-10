@@ -1,5 +1,4 @@
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { embedSinglePost } from "@/ai/sermons/embedSermon";
 
 export interface PublishResult {
   published: boolean;
@@ -8,51 +7,42 @@ export interface PublishResult {
   title?: string;
 }
 
+interface DatabasePublishResult {
+  published: boolean;
+  reason: string;
+  post_id: number | null;
+  post_title: string | null;
+}
+
 export async function publishNextQueuedPost(): Promise<PublishResult> {
-  const todayStart = new Date();
-  todayStart.setUTCHours(0, 0, 0, 0);
-
-  const { data: alreadyToday } = await supabaseAdmin
-    .from("sermon_posts")
-    .select("id")
-    .eq("status", "published")
-    .gte("published_at", todayStart.toISOString())
-    .maybeSingle();
-
-  if (alreadyToday) {
-    return { published: false, reason: "A post was already published today." };
-  }
-
-  const { data: nextPost, error } = await supabaseAdmin
-    .from("sermon_posts")
-    .select("id, sermon_id, title, body")
-    .eq("status", "approved")
-    .order("approved_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
+  const { data, error } = await supabaseAdmin.rpc(
+    "publish_next_queued_sermon_post"
+  );
 
   if (error) {
-    return { published: false, reason: `Query error: ${error.message}` };
+    console.error("Database sermon publishing failed:", error.message);
+
+    return {
+      published: false,
+      reason: `Database publishing failed: ${error.message}`,
+    };
   }
 
-  if (!nextPost) {
-    return { published: false, reason: "No approved posts waiting in the queue." };
+  const result = (Array.isArray(data) ? data[0] : data) as
+    | DatabasePublishResult
+    | null;
+
+  if (!result) {
+    return {
+      published: false,
+      reason: "The database returned no publishing result.",
+    };
   }
 
-  const { error: updateError } = await supabaseAdmin
-    .from("sermon_posts")
-    .update({ status: "published", published_at: new Date().toISOString() })
-    .eq("id", nextPost.id);
-
-  if (updateError) {
-    return { published: false, reason: `Failed to mark published: ${updateError.message}` };
-  }
-
-  try {
-    await embedSinglePost(nextPost.id, nextPost.sermon_id, nextPost.title, nextPost.body);
-  } catch (embedError) {
-    console.warn("Post published, but embedding for search failed:", embedError);
-  }
-
-  return { published: true, postId: nextPost.id, title: nextPost.title };
+  return {
+    published: result.published,
+    reason: result.reason,
+    ...(result.post_id !== null ? { postId: result.post_id } : {}),
+    ...(result.post_title ? { title: result.post_title } : {}),
+  };
 }
