@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import LogoutButton from "@/components/admin/LogoutButton";
 import { useAutoMode } from "@/lib/voice/useAutoMode";
 import AutoPanel from "@/components/presentation/AutoPanel";
 import AnnouncementManager from "@/components/presentation/AnnouncementManager";
@@ -299,23 +300,34 @@ export default function PresentationControlPage() {
 
   // Remember this device's settings so they only have to be chosen once.
   useEffect(() => {
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
-      if (typeof saved.fontFamily === "string") setFontFamily(saved.fontFamily);
-      if (typeof saved.fontSize === "string") setFontSize(saved.fontSize);
-      if (typeof saved.lineSpacing === "string") setLineSpacing(saved.lineSpacing);
-      if (typeof saved.autoFit === "boolean") setAutoFit(saved.autoFit);
-      if (typeof saved.autoShow === "boolean") setAutoShow(saved.autoShow);
-      if (saved.language === "english" || saved.language === "yoruba") setLanguage(saved.language);
-      if (saved.hymnLanguage === "both" || saved.hymnLanguage === "yoruba" || saved.hymnLanguage === "english") {
-        setHymnLanguage(saved.hymnLanguage);
+    let cancelled = false;
+
+    queueMicrotask(() => {
+      if (cancelled) return;
+
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
+        if (typeof saved.fontFamily === "string") setFontFamily(saved.fontFamily);
+        if (typeof saved.fontSize === "string") setFontSize(saved.fontSize);
+        if (typeof saved.lineSpacing === "string") setLineSpacing(saved.lineSpacing);
+        if (typeof saved.autoFit === "boolean") setAutoFit(saved.autoFit);
+        if (typeof saved.autoShow === "boolean") setAutoShow(saved.autoShow);
+        if (saved.language === "english" || saved.language === "yoruba") setLanguage(saved.language);
+        if (saved.hymnLanguage === "both" || saved.hymnLanguage === "yoruba" || saved.hymnLanguage === "english") {
+          setHymnLanguage(saved.hymnLanguage);
+        }
+        if (saved.slideMode === "all" || saved.slideMode === "split") setSlideMode(saved.slideMode);
+        if (typeof saved.versesPerSlide === "number") setVersesPerSlide(saved.versesPerSlide);
+      } catch {
+        // Ignore unreadable saved settings.
       }
-      if (saved.slideMode === "all" || saved.slideMode === "split") setSlideMode(saved.slideMode);
-      if (typeof saved.versesPerSlide === "number") setVersesPerSlide(saved.versesPerSlide);
-    } catch {
-      // Ignore unreadable saved settings.
-    }
-    setLoaded(true);
+
+      setLoaded(true);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -347,7 +359,7 @@ export default function PresentationControlPage() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "presentation_state", filter: "id=eq.1" },
-        (payload: any) => {
+        (payload) => {
           if (active && payload.new) setOnScreen(payload.new as ScreenState);
         }
       )
@@ -430,6 +442,43 @@ export default function PresentationControlPage() {
       applyResult(data, show);
     } catch {
       setStatus("Network error. Try again.");
+    }
+  }
+
+  async function goToBibleVerse(verse: number): Promise<boolean> {
+    if (result?.content_type !== "verse" || !book.trim() || !chapter.trim()) {
+      setStatus("Open a Bible passage before using direct verse navigation.");
+      return false;
+    }
+
+    setStatus(`Looking up ${book} ${chapter}:${verse}...`);
+    try {
+      const res = await fetch("/api/presentation/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "verse",
+          book,
+          chapter,
+          verseStart: String(verse),
+          verseEnd: String(verse),
+          language,
+        }),
+      });
+
+      const data = (await res.json()) as LookupResult;
+      if (!res.ok || !data.verses?.some((item) => item.verse === verse)) {
+        setStatus(data.body_text || "That verse could not be found.");
+        return false;
+      }
+
+      setVerseStart(String(verse));
+      setVerseEnd(String(verse));
+      applyResult(data, isLive);
+      return true;
+    } catch {
+      setStatus("Network error while looking up the verse.");
+      return false;
     }
   }
 
@@ -630,7 +679,10 @@ export default function PresentationControlPage() {
 
   // Keyboard: Ctrl+Enter shows, Esc blanks, arrow keys move between verses or stanzas.
   const keyHandlers = useRef({ showCurrent, blankScreen, goTo, slideIndex });
-  keyHandlers.current = { showCurrent, blankScreen, goTo, slideIndex };
+
+  useEffect(() => {
+    keyHandlers.current = { showCurrent, blankScreen, goTo, slideIndex };
+  });
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -680,6 +732,7 @@ export default function PresentationControlPage() {
         cmd.language
       );
     },
+    showVerseNumber: (verse) => goToBibleVerse(verse),
     showHymn: (cmd) => {
       const lang: HymnLanguage = cmd.language ?? hymnLanguage;
       setHymnLanguage(lang);
@@ -691,6 +744,35 @@ export default function PresentationControlPage() {
     next: () => (slideIndex + 1 < slides.length ? goTo(slideIndex + 1) : void continueVerses(1)),
     previous: () => (slideIndex > 0 ? goTo(slideIndex - 1) : void continueVerses(-1)),
     slideCount: () => slides.length,
+    goToSlide: (slideNumber) => {
+      if (!Number.isInteger(slideNumber) || slideNumber < 1 || slideNumber > slides.length) {
+        return false;
+      }
+      goTo(slideNumber - 1);
+      return true;
+    },
+    getNehemiahContext: () => ({
+      module: "presentation",
+      isLive,
+      currentSlide: liveIndex !== null ? liveIndex + 1 : slideIndex + 1,
+      slideCount: slides.length,
+      slideTitle: (liveIndex !== null ? slides[liveIndex] : slide)?.title ?? "",
+      currentPassage:
+        result?.content_type === "verse" && book && chapter
+          ? {
+              book,
+              chapter: Number(chapter),
+              verseStart: verseStart ? Number(verseStart) : null,
+              verseEnd: verseEnd ? Number(verseEnd) : null,
+              language,
+            }
+          : null,
+      currentHymn:
+        result?.content_type === "hymn" && hymnNumber
+          ? Number(hymnNumber)
+          : null,
+      previousScreen: "unknown",
+    }),
     showAnnouncement: () => showTypedAnnouncement(),
     blank: () => blankScreen(),
     switchLanguage: (lang) => {
@@ -726,7 +808,10 @@ export default function PresentationControlPage() {
   return (
     <main className="min-h-screen bg-slate-50 px-6 pb-32 pt-8">
       <div className="mx-auto max-w-5xl">
-        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="mb-4 flex justify-end">
+        <LogoutButton />
+      </div>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="font-serif text-3xl font-bold text-navy">Presentation Control</h1>
             <p className="mt-1 text-sm text-navy-light/70">

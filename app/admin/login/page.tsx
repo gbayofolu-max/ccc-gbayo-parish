@@ -17,6 +17,7 @@ function LoginForm() {
       : "/admin";
 
   const denied = searchParams?.get("denied") === "1";
+  const inviteError = searchParams?.get("inviteError") === "1";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -57,6 +58,11 @@ function LoginForm() {
         {denied && (
           <p className="mb-4 text-sm text-red-400">
             Your account does not have permission to access that area.
+          </p>
+        )}
+        {inviteError && (
+          <p className="mb-4 text-sm text-red-400" role="alert">
+            Your invitation link is invalid or has expired. Please ask the parish administrator to send a new invitation.
           </p>
         )}
 

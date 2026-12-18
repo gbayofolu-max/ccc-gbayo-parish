@@ -51,6 +51,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 <NavLink href="/events">Events</NavLink>
                 <NavLink href="/announcements">Announcements</NavLink>
                 <NavLink href="/mother-celestial">Mother Celestial</NavLink>
+                <NavLink href="/prayer-request">Prayer Request</NavLink>
                 <NavLink href="/contact">Contact</NavLink>
                 <NavLink href="/admin">Admin</NavLink>
               </div>

@@ -1,23 +1,30 @@
-import { SermonCarousel } from "@/components/SermonCarousel";
+import { SermonLibrary } from "@/components/SermonLibrary";
 
 export const metadata = {
-  title: "Sermon Slides | CCC Gbayo Parish",
-  description: "Browse and download the latest sermon slide decks.",
+  title: "Sermon Library | CCC Gbayo Parish",
+  description:
+    "Browse sermons, scripture references, presentations and available audio or video messages from CCC Gbayo Parish.",
 };
 
 export default function SermonsPage() {
   return (
-    <section className="max-w-5xl mx-auto px-4 py-12">
-      <h1 className="text-3xl md:text-4xl font-garamond text-gold mb-6">
-        Sermon Slides
-      </h1>
+    <main className="min-h-screen bg-slate-950 px-4 py-12 md:px-8">
+      <section className="mx-auto max-w-6xl">
+        <div className="mb-10 text-center">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.25em] text-gold">
+            C.C.C. Gbayo Parish Ikorodu
+          </p>
+          <h1 className="font-serif text-4xl font-bold text-gold md:text-5xl">
+            Sermon Library
+          </h1>
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-gray-300 md:text-base">
+            Explore messages from our services, revisit the scriptures, and
+            access available sermon presentations and recordings.
+          </p>
+        </div>
 
-      <p className="text-gray-300 mb-4 font-inter">
-        Swipe or click through our most recent sermon slide decks. Download the PDF
-        to follow along.
-      </p>
-
-      <SermonCarousel />
-    </section>
+        <SermonLibrary />
+      </section>
+    </main>
   );
 }

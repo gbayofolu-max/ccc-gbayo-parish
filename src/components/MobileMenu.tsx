@@ -13,6 +13,7 @@ const navLinks = [
   { name: 'Mother Celestial', href: '/mother-celestial' },
   { name: 'Sermons', href: '/mother-celestial/sermons' },
   { name: 'Lessons', href: '/lessons' },
+  { name: 'Prayer Request', href: '/prayer-request' },
   { name: 'Contact Us', href: '/contact' },
   { name: 'Admin', href: '/admin' },
 ];

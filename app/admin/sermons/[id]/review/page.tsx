@@ -31,6 +31,7 @@ export default function ReviewSermonPage({
   const [editTitle, setEditTitle] = useState("");
   const [editBody, setEditBody] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   async function load() {
     setLoading(true);
@@ -56,25 +57,67 @@ export default function ReviewSermonPage({
 
   async function saveEdit(postId: number) {
     setBusyId(postId);
-    await fetch(`/api/sermons/posts/${postId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: editTitle, body: editBody }),
-    });
-    setEditingId(null);
-    setBusyId(null);
-    load();
+    setNotice(null);
+
+    try {
+      const res = await fetch(`/api/sermons/posts/${postId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: editTitle, body: editBody }),
+      });
+
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        throw new Error(data?.error || "Unable to save sermon post.");
+      }
+
+      setEditingId(null);
+      setNotice({ type: "success", text: "Sermon post updated successfully." });
+      await load();
+    } catch (error) {
+      setNotice({
+        type: "error",
+        text: error instanceof Error ? error.message : "An unexpected error occurred.",
+      });
+    } finally {
+      setBusyId(null);
+    }
   }
 
   async function handleAction(postId: number, action: "approve" | "discard" | "revert_to_draft") {
     setBusyId(postId);
-    await fetch(`/api/sermons/posts/${postId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action }),
-    });
-    setBusyId(null);
-    load();
+    setNotice(null);
+
+    try {
+      const res = await fetch(`/api/sermons/posts/${postId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok) {
+        throw new Error(data?.error || "Unable to update sermon post status.");
+      }
+
+      const messages = {
+        approve: "Sermon post approved successfully.",
+        discard: "Sermon post discarded successfully.",
+        revert_to_draft: "Sermon post moved back to draft.",
+      };
+
+      setNotice({ type: "success", text: messages[action] });
+      await load();
+    } catch (error) {
+      setNotice({
+        type: "error",
+        text: error instanceof Error ? error.message : "An unexpected error occurred.",
+      });
+    } finally {
+      setBusyId(null);
+    }
   }
 
   const statusBadge = (status: string) => {
@@ -119,6 +162,20 @@ export default function ReviewSermonPage({
         <p className="mb-8 text-sm text-navy-light/70">
           Preached {sermon.preached_on} &middot; {approvedCount} of {posts.length} approved
         </p>
+
+        {notice && (
+          <div
+            role="status"
+            aria-live="polite"
+            className={`mb-6 rounded-lg border px-4 py-3 text-sm font-medium ${
+              notice.type === "success"
+                ? "border-green-200 bg-green-50 text-green-800"
+                : "border-red-200 bg-red-50 text-red-800"
+            }`}
+          >
+            {notice.text}
+          </div>
+        )}
 
         <div className="space-y-5">
           {posts.map((post) => (

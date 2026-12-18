@@ -6,6 +6,8 @@ import { parseSpoken, parseInstant, commandFromIntent, looksLikeCommand, looksLi
 import { Aligner, buildLines, textKey, type Token } from "@/lib/voice/readAlong";
 import type { ScreenCommand } from "@/components/presentation/ProjectorScreen";
 import { formatMeaning, meaningTitle } from "@/lib/voice/meaning";
+import type { NehemiahServiceContext } from "@/lib/nehemiah/contracts";
+import { executeNehemiahAction } from "@/lib/nehemiah/actionExecutor";
 
 export interface PassageInfo {
   text: string; // exactly what is on the projector
@@ -25,6 +27,9 @@ export interface AutoActions {
   showText?: (title: string, body: string, show: boolean) => void;
   showAnnouncement?: () => void; // put the announcement typed in the Announcement tab on the screen
   slideCount?: () => number; // how many slides the current passage has
+  getNehemiahContext?: () => NehemiahServiceContext;
+  goToSlide?: (slide: number) => boolean; // slide number is 1-based
+  showVerseNumber?: (verse: number) => Promise<boolean>;
 }
 
 export interface VoiceLogEntry {
@@ -235,19 +240,28 @@ export function useAutoMode(actions: AutoActions) {
   const gotoVerse = useCallback(
     (verse: number, heardText = `Go to verse ${verse}`) => {
       const state = ensureAligner();
-      if (!state) {
-        addLog(heardText, "Nothing is on the screen to go back in");
+      const index = state?.tokens.findIndex((t) => t.isNumber && t.verse === verse) ?? -1;
+
+      if (state && index >= 0) {
+        state.aligner.setBefore(index + 1);
+        if (pausedRef.current) resume("Go to verse");
+        report(index, true);
+        addLog(heardText, `Went to verse ${verse}`);
         return;
       }
-      const index = state.tokens.findIndex((t) => t.isNumber && t.verse === verse);
-      if (index < 0) {
-        addLog(heardText, `Verse ${verse} is not on the screen`);
+
+      const showVerseNumber = actionsRef.current.showVerseNumber;
+      if (showVerseNumber) {
+        addLog(heardText, `Looking up verse ${verse}`);
+        void showVerseNumber(verse).then((shown) => {
+          addLog(heardText, shown ? `Opened verse ${verse}` : `Could not open verse ${verse}`);
+        }).catch(() => {
+          addLog(heardText, `Could not open verse ${verse}`);
+        });
         return;
       }
-      state.aligner.setBefore(index + 1);
-      if (pausedRef.current) resume("Go to verse");
-      report(index, true);
-      addLog(heardText, `Went to verse ${verse}`);
+
+      addLog(heardText, state ? `Verse ${verse} is not on the screen` : "Nothing is on the screen to go back in");
     },
     [addLog, ensureAligner, report, resume]
   );
@@ -496,33 +510,86 @@ export function useAutoMode(actions: AutoActions) {
     aiBusy.current = true;
     aiCalls.current.push(now);
 
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+
     try {
       const supabase = createClient();
       const { data } = await supabase.auth.getSession();
       const token = data?.session?.access_token;
       if (!token) throw new Error("not signed in");
 
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 9000);
       const passage = actionsRef.current.getPassage();
-      const res = await fetch("/api/voice/intent", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ text: text.slice(0, 240), onScreen: passage.live ? (passage.numbered ? "bible" : "text") : "nothing" }),
-        signal: controller.signal,
-      }).finally(() => clearTimeout(timeout));
+      const context: NehemiahServiceContext =
+        actionsRef.current.getNehemiahContext?.() ?? {
+          module: "presentation",
+          isLive: passage.live,
+          slideCount: actionsRef.current.slideCount?.() ?? null,
+        };
 
-      const body = await res.json();
-      const command = commandFromIntent(body?.intent);
-      if (command) {
-        logRef.current(text, `AI understood: ${command.label}`);
-        handleCommandRef.current(command, text);
-      } else {
-        logRef.current(text, "Heard, but no command found");
+      const controller = new AbortController();
+      timeout = setTimeout(() => controller.abort(), 12000);
+
+      const res = await fetch("/api/nehemiah/command", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          utterance: text.slice(0, 500),
+          context,
+        }),
+        signal: controller.signal,
+      });
+
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success || !body?.plan) {
+        throw new Error(body?.error || "Nehemiah command request failed");
       }
-    } catch {
-      logRef.current(text, "Heard, but no command found (AI unavailable)");
+
+      const plan = body.plan;
+
+      if (plan.status === "clarify") {
+        logRef.current(text, `Nehemiah needs clarification: ${String(plan.question ?? "Please repeat that instruction.")}`);
+        return;
+      }
+
+      if (plan.status === "none") {
+        logRef.current(text, `Nehemiah: ${String(plan.explanation ?? "No screen command detected.")}`);
+        return;
+      }
+
+      if (plan.status !== "action" || !plan.action) {
+        logRef.current(text, "Nehemiah returned an invalid plan. Nothing was executed.");
+        return;
+      }
+
+      const latestContext =
+        actionsRef.current.getNehemiahContext?.() ?? context;
+
+      const result = executeNehemiahAction(
+        plan.action,
+        latestContext,
+        {
+          dispatch: (command, source) => handleCommandRef.current(command, source),
+          goToSlide: (slideNumber) =>
+            actionsRef.current.goToSlide?.(slideNumber) ?? false,
+        },
+        text
+      );
+
+      logRef.current(
+        text,
+        result.ok
+          ? `Nehemiah: ${result.message}`
+          : `Nehemiah: ${result.message}`
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "AI unavailable";
+      logRef.current(text, `Nehemiah unavailable: ${message}`);
     } finally {
+      if (timeout) clearTimeout(timeout);
       aiBusy.current = false;
     }
   }, []);
@@ -775,10 +842,31 @@ export function useAutoMode(actions: AutoActions) {
 
         for (let a = 0; a < result.length && !matched; a++) {
           const text: string = result[a].transcript;
+
+          // Verse-only navigation must use the active passage, never the AI passage-opening action.
+          const navigationCommand = parseSpoken(text, { navigation: true });
+          if (navigationCommand?.type === "goto") {
+            matched = true;
+            if (settingsRef.current.navigation) {
+              handleCommandRef.current(navigationCommand, text);
+            } else {
+              logRef.current(text, "Verse navigation is turned off in settings");
+            }
+            break;
+          }
+
           const command = parseSpoken(text, { navigation: settingsRef.current.navigation });
           if (command) {
             matched = true;
             handleCommandRef.current(command, text);
+            break;
+          }
+
+          // If speech recognition mangles the verse number, do not let AI guess another passage.
+          if (/\\b(?:go|come|turn|get|return)\\s+(?:back\\s+)?to\\s+(?:the\\s+)?(?:verse|ese)\\b/i.test(text)) {
+            matched = true;
+            logRef.current(text, "Please repeat the verse number clearly");
+            break;
           }
         }
 

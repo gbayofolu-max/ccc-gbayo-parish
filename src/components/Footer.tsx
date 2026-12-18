@@ -34,6 +34,12 @@ export default function Footer() {
               Events
             </Link>
             <Link
+              href="/prayer-request"
+              className="text-sm text-gray-400 transition-colors hover:text-[#F5C518]"
+            >
+              Prayer Request
+            </Link>
+            <Link
               href="/contact"
               className="text-sm text-gray-400 transition-colors hover:text-[#F5C518]"
             >

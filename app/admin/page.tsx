@@ -128,6 +128,17 @@ export default async function AdminDashboardPage() {
             </p>
           </div>
 
+          {/* Sermon Library */}
+          <Link href="/admin/sermons" className={cardClass}>
+            <h2 className="font-serif text-lg font-bold text-navy">
+              Sermon Library
+            </h2>
+            <p className="mt-1 text-sm text-navy-light/70">
+              Manage sermon records, publication, and media for the public
+              parish library.
+            </p>
+          </Link>
+
           {/* S */}
           <Link href="/admin/sermons/new" className={cardClass}>
             <h2 className="font-serif text-lg font-bold text-navy">
@@ -135,6 +146,24 @@ export default async function AdminDashboardPage() {
             </h2>
             <p className="mt-1 text-sm text-navy-light/70">
               Upload a sermon and let Nehemiah draft daily posts for review.
+            </p>
+          </Link>
+
+          {/* Prayer Requests */}
+          <Link href="/admin/prayer-requests" className={cardClass}>
+            <h2 className="font-serif text-lg font-bold text-navy">Prayer Requests</h2>
+            <p className="mt-1 text-sm text-navy-light/70">
+              View confidential prayer requests, record ministry notes, and update follow-up status.
+            </p>
+          </Link>
+
+          {/* Prayer Team */}
+          <Link href="/admin/prayer-team" className={cardClass}>
+            <h2 className="font-serif text-lg font-bold text-navy">
+              Prayer Team Management
+            </h2>
+            <p className="mt-1 text-sm text-navy-light/70">
+              Invite prayer ministers, assign requests, and monitor active assignments.
             </p>
           </Link>
 

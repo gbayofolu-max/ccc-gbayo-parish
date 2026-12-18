@@ -2,6 +2,7 @@ import HeroSection from "@/components/HeroSection";
 import QuickFacts from "@/components/QuickFacts";
 import DailyVerse from "@/components/DailyVerse";
 import LatestPostTeaser from "@/components/LatestPostTeaser";
+import PrayerRequestCard from "@/components/PrayerRequestCard";
 import TodaysWordPopup from "@/components/TodaysWordPopup";
 import NehemiahIntro from "@/components/NehemiahIntro";
 import OurLegacy from "@/components/OurLegacy";
@@ -20,6 +21,7 @@ export default function Home() {
       </section>
 
       <LatestPostTeaser />
+      <PrayerRequestCard />
 
       <NehemiahIntro />
       <OurLegacy />
