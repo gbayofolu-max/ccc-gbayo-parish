@@ -24,6 +24,9 @@ type Assignment = {
   prayer_request_id: string;
   assigned_to: string;
   due_at: string | null;
+  assigned_at: string;
+  assignment_status: string;
+  ended_at: string | null;
 };
 
 export default function PrayerTeamManager() {
@@ -127,10 +130,18 @@ export default function PrayerTeamManager() {
   }
 
   const activeMembers = members.filter((member) => member.is_active);
-  const assignedRequestIds = new Set(assignments.map((item) => item.prayer_request_id));
+  const assignedRequestIds = new Set(
+    assignments
+      .filter((item) => item.assignment_status === "active" && !item.ended_at)
+      .map((item) => item.prayer_request_id)
+  );
 
   function assignedMemberName(requestId: string) {
-    const assignment = assignments.find((item) => item.prayer_request_id === requestId);
+    const assignment = assignments.find((item) =>
+      item.prayer_request_id === requestId &&
+      item.assignment_status === "active" &&
+      !item.ended_at
+    );
     return activeMembers.find((member) => member.user_id === assignment?.assigned_to)?.full_name || "Unassigned";
   }
 
@@ -233,7 +244,25 @@ export default function PrayerTeamManager() {
               <div key={request.id} className="rounded-lg border border-slate-100 p-3">
                 <p className="font-semibold text-navy">{request.name || "Anonymous"} · {request.category}</p>
                 <p className="mt-1 text-sm text-slate-600">{request.request.slice(0, 180)}{request.request.length > 180 ? "…" : ""}</p>
-                <p className="mt-2 text-xs font-semibold text-[#98751d]">Assigned to: {assignedMemberName(request.id)}</p>
+                <p className="mt-2 text-xs font-semibold text-[#98751d]">Currently assigned to: {assignedMemberName(request.id)}</p>
+                <div className="mt-3 border-t border-slate-100 pt-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Assignment history</p>
+                  {assignments.filter((item) => item.prayer_request_id === request.id).length === 0 ? (
+                    <p className="mt-1 text-xs text-slate-500">No assignment history.</p>
+                  ) : (
+                    <ul className="mt-2 space-y-1">
+                      {assignments.filter((item) => item.prayer_request_id === request.id).map((item) => {
+                        const member = members.find((person) => person.user_id === item.assigned_to);
+                        return (
+                          <li key={item.id} className="text-xs text-slate-600">
+                            {member?.full_name || "Former/unavailable member"} · {new Date(item.assigned_at).toLocaleDateString()} · {item.assignment_status}
+                            {item.ended_at ? ` · Ended ${new Date(item.ended_at).toLocaleDateString()}` : ""}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
               </div>
             ))}
             {requests.length === 0 && <p className="text-sm text-slate-500">No active prayer requests.</p>}

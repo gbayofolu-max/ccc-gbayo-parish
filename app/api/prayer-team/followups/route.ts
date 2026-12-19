@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requirePrayerTeamMember } from "@/lib/auth/prayer-team";
 
-const activityTypes = ["prayer", "phone_call", "message", "in_person", "review", "other"];
+const activityTypes = ["prayer", "review", "other"];
 
 export async function POST(request: Request) {
   const access = await requirePrayerTeamMember();
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
 
     const { data: prayerRequest, error: requestError } = await supabaseAdmin
       .from("prayer_requests")
-      .select("id,follow_up_consent")
+      .select("id")
       .eq("id", assignment.prayer_request_id)
       .is("deleted_at", null)
       .maybeSingle();
@@ -48,18 +48,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "This prayer request is no longer available." }, { status: 404 });
     }
 
-    const directContact = ["phone_call", "message", "in_person"].includes(body.activity_type);
-    const contactOutcome = typeof body.contact_outcome === "string"
-      ? body.contact_outcome.trim()
-      : "";
-
-    if ((directContact || contactOutcome) && !prayerRequest.follow_up_consent) {
-      return NextResponse.json({ error: "The requester has not given permission for direct follow-up." }, { status: 403 });
-    }
-
-    if (contactOutcome.length > 500) {
-      return NextResponse.json({ error: "Contact outcome must be 500 characters or fewer." }, { status: 400 });
-    }
+    // Prayer-team members record internal ministry activity only.
+    // Requester contact and all direct follow-up remain administrator-only.
 
     let nextFollowUpAt: string | null = null;
     if (body.next_follow_up_at !== undefined && body.next_follow_up_at !== null && body.next_follow_up_at !== "") {
@@ -76,7 +66,7 @@ export async function POST(request: Request) {
       recorded_by: access.member.user_id,
       activity_type: body.activity_type,
       notes: body.notes.trim(),
-      contact_outcome: contactOutcome || null,
+      contact_outcome: null,
       occurred_at: new Date().toISOString(),
       next_follow_up_at: nextFollowUpAt,
     });

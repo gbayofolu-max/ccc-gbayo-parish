@@ -11,22 +11,15 @@ type Assignment = {
   assignment_notes: string | null;
   request: {
     id: string;
-    name: string | null;
-    email: string | null;
-    phone: string | null;
     category: string;
     request: string;
     status: string;
-    follow_up_consent: boolean;
     created_at: string;
   };
 };
 
 const activityTypes = [
   ["prayer", "Prayer offered"],
-  ["phone_call", "Phone call"],
-  ["message", "Message"],
-  ["in_person", "In-person visit"],
   ["review", "Ministry review"],
   ["other", "Other"],
 ];
@@ -40,7 +33,6 @@ export default function PrayerTeamWorkspace() {
   const [saving, setSaving] = useState<string | null>(null);
   const [activity, setActivity] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
-  const [contactOutcome, setContactOutcome] = useState<Record<string, string>>({});
   const [nextDate, setNextDate] = useState<Record<string, string>>({});
   const [outcomeStatus, setOutcomeStatus] = useState<Record<string, string>>({});
   const [outcomeDescription, setOutcomeDescription] = useState<Record<string, string>>({});
@@ -81,7 +73,6 @@ export default function PrayerTeamWorkspace() {
           assignment_id: id,
           activity_type: activity[id] || "prayer",
           notes: notes[id] || "",
-          contact_outcome: contactOutcome[id] || "",
           next_follow_up_at: nextDate[id] ? new Date(`${nextDate[id]}T12:00:00`).toISOString() : null,
         }),
       });
@@ -90,7 +81,6 @@ export default function PrayerTeamWorkspace() {
       if (!response.ok) throw new Error(data.error || "Unable to record follow-up.");
 
       setNotes((current) => ({ ...current, [id]: "" }));
-      setContactOutcome((current) => ({ ...current, [id]: "" }));
       setNextDate((current) => ({ ...current, [id]: "" }));
       setSuccess("Follow-up activity recorded successfully.");
     } catch (err) {
@@ -163,13 +153,12 @@ export default function PrayerTeamWorkspace() {
       ) : items.map((item) => {
         const id = item.assignment_id;
         const request = item.request;
-        const directFollowupAllowed = request.follow_up_consent;
 
         return (
           <article key={id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="font-semibold text-navy">{request.name || "Anonymous requester"}</h2>
+                <h2 className="font-semibold text-navy">Prayer request</h2>
                 <p className="mt-1 text-xs text-slate-500">
                   {request.category} · Received {new Date(request.created_at).toLocaleDateString()}
                 </p>
@@ -185,18 +174,9 @@ export default function PrayerTeamWorkspace() {
 
             <p className="my-5 whitespace-pre-wrap leading-7 text-slate-800">{request.request}</p>
 
-            {directFollowupAllowed ? (
-              <div className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
-                <p className="font-semibold">Follow-up permission granted</p>
-                {request.email && <p className="mt-1">Email: {request.email}</p>}
-                {request.phone && <p className="mt-1">Phone: {request.phone}</p>}
-                {!request.email && !request.phone && <p className="mt-1">No contact details were supplied.</p>}
-              </div>
-            ) : (
-              <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-                The requester has not granted permission for direct contact. You may still record prayer and internal ministry activities.
-              </p>
-            )}
+            <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+              Record prayer and internal ministry activity here. Requester contact is handled by administrators only.
+            </p>
 
             {item.assignment_notes && (
               <div className="mt-4 rounded-lg border border-slate-200 p-3 text-sm text-slate-700">
@@ -241,18 +221,6 @@ export default function PrayerTeamWorkspace() {
                   onChange={(e) => setNotes((current) => ({ ...current, [id]: e.target.value }))}
                   placeholder="Record the prayer or ministry activity..."
                   className="mt-1 w-full rounded-lg border border-slate-300 p-3 font-normal"
-                />
-              </label>
-
-              <label className="mt-3 block text-sm font-medium text-slate-700">
-                Contact outcome (optional)
-                <input
-                  value={contactOutcome[id] || ""}
-                  onChange={(e) => setContactOutcome((current) => ({ ...current, [id]: e.target.value }))}
-                  maxLength={500}
-                  disabled={!directFollowupAllowed}
-                  placeholder={directFollowupAllowed ? "e.g. Spoke with requester; agreed to follow up next week" : "Unavailable without contact permission"}
-                  className="mt-1 w-full rounded-lg border border-slate-300 p-3 font-normal disabled:bg-slate-100"
                 />
               </label>
 

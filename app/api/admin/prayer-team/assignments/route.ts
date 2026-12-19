@@ -11,9 +11,8 @@ export async function GET() {
 
   const { data, error } = await supabaseAdmin
     .from("prayer_request_assignments")
-    .select("id,prayer_request_id,assigned_to,assigned_at,due_at,assignment_status")
-    .eq("assignment_status", "active")
-    .is("ended_at", null);
+    .select("id,prayer_request_id,assigned_to,assigned_at,due_at,assignment_status,ended_at")
+    .order("assigned_at", { ascending: false });
 
   if (error) {
     console.error("Prayer assignments listing failed:", error.message);

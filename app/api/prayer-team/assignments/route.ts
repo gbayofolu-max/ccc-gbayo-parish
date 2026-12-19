@@ -29,7 +29,7 @@ export async function GET() {
   const ids = rows.map((row) => row.prayer_request_id);
   const { data: requests, error: requestError } = await supabaseAdmin
     .from("prayer_requests")
-    .select("id,name,email,phone,category,request,status,follow_up_consent,created_at")
+    .select("id,category,request,status,created_at")
     .in("id", ids)
     .is("deleted_at", null);
 
@@ -48,11 +48,7 @@ export async function GET() {
       assigned_at: assignment.assigned_at,
       due_at: assignment.due_at,
       assignment_notes: assignment.notes,
-      request: {
-        ...request,
-        email: request.follow_up_consent ? request.email : null,
-        phone: request.follow_up_consent ? request.phone : null,
-      },
+      request,
     }];
   });
 
