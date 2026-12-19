@@ -46,6 +46,10 @@ export default function PrayerRequestsManager() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState<string | null>(null);
+  const [view, setView] = useState<"active" | "archived">("active");
+  const visibleItems = items.filter((item) =>
+    view === "archived" ? item.status === "archived" : item.status !== "archived"
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -91,6 +95,25 @@ export default function PrayerRequestsManager() {
     }
   }
 
+  async function setArchiveStatus(item: PrayerRequest, status: "archived" | "received") {
+    setSaving(item.id);
+    setError("");
+    try {
+      const response = await fetch("/api/admin/prayer-requests", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: item.id, status }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to update archive status.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to update archive status.");
+    } finally {
+      setSaving(null);
+    }
+  }
+
   async function confirmOutcome(item: OutcomeReport) {
     setConfirming(item.id);
     setError("");
@@ -117,7 +140,22 @@ export default function PrayerRequestsManager() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-600">{items.length} prayer request(s)</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setView("active")}
+            aria-pressed={view === "active"}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold ${view === "active" ? "bg-navy text-white" : "border border-slate-300 text-navy hover:bg-slate-100"}`}
+          >
+            Active ({items.filter((item) => item.status !== "archived").length})
+          </button>
+          <button
+            onClick={() => setView("archived")}
+            aria-pressed={view === "archived"}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold ${view === "archived" ? "bg-navy text-white" : "border border-slate-300 text-navy hover:bg-slate-100"}`}
+          >
+            Archived ({items.filter((item) => item.status === "archived").length})
+          </button>
+        </div>
         <button onClick={() => void load()} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-navy hover:bg-slate-100">Refresh</button>
       </div>
 
@@ -208,8 +246,8 @@ export default function PrayerRequestsManager() {
 
       {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
       {loading ? <p className="py-10 text-center text-slate-500">Loading private prayer requests...</p>
-        : items.length === 0 ? <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">No prayer requests have been received yet.</div>
-        : items.map((item) => (
+        : visibleItems.length === 0 ? <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">{view === "archived" ? "No archived prayer requests." : "No active prayer requests."}</div>
+        : visibleItems.map((item) => (
           <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -235,7 +273,32 @@ export default function PrayerRequestsManager() {
                 <textarea rows={3} maxLength={5000} value={item.admin_notes ?? ""} onChange={(e) => change(item.id, "admin_notes", e.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 p-3 font-normal" placeholder="Internal follow-up or ministry notes..." />
               </label>
             </div>
-            <div className="mt-4 flex justify-end">
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              {item.status === "archived" ? (
+                <button
+                  disabled={saving === item.id}
+                  onClick={() => {
+                    if (window.confirm("Restore this request to Received status?")) {
+                      void setArchiveStatus(item, "received");
+                    }
+                  }}
+                  className="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-semibold text-navy hover:bg-slate-100 disabled:opacity-60"
+                >
+                  {saving === item.id ? "Restoring..." : "Restore request"}
+                </button>
+              ) : (
+                <button
+                  disabled={saving === item.id}
+                  onClick={() => {
+                    if (window.confirm("Archive this prayer request? You can restore it later.")) {
+                      void setArchiveStatus(item, "archived");
+                    }
+                  }}
+                  className="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-semibold text-navy hover:bg-slate-100 disabled:opacity-60"
+                >
+                  {saving === item.id ? "Archiving..." : "Archive request"}
+                </button>
+              )}
               <button disabled={saving === item.id} onClick={() => void save(item)} className="rounded-lg bg-navy px-5 py-2.5 text-sm font-semibold text-white hover:bg-navy-mid disabled:opacity-60">
                 {saving === item.id ? "Saving..." : "Save changes"}
               </button>
