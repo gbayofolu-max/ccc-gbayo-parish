@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requirePrayerTeamMember } from "@/lib/auth/prayer-team";
+import { recordPrayerAudit } from "@/lib/prayer-ministry/notifications";
 
 const activityTypes = ["prayer", "review", "other"];
 
@@ -75,6 +76,17 @@ export async function POST(request: Request) {
       console.error("Prayer follow-up recording failed:", error.message);
       return NextResponse.json({ error: "Unable to record this follow-up." }, { status: 500 });
     }
+
+    await recordPrayerAudit({
+      prayer_request_id: assignment.prayer_request_id,
+      actor_id: access.member.user_id,
+      event_type: "activity_recorded",
+      details: {
+        assignment_id: assignment.id,
+        activity_type: body.activity_type,
+        next_follow_up_at: nextFollowUpAt,
+      },
+    });
 
     return NextResponse.json({ success: true });
   } catch {

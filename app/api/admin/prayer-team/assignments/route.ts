@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/roles";
+import { sendPrayerNotification, recordPrayerAudit } from "@/lib/prayer-ministry/notifications";
 
 
 export async function GET() {
@@ -89,7 +90,7 @@ export async function POST(request: Request) {
       }
     }
 
-    const { error: insertError } = await supabaseAdmin
+    const { data: newAssignment, error: insertError } = await supabaseAdmin
       .from("prayer_request_assignments")
       .insert({
         prayer_request_id: requestId,
@@ -98,12 +99,43 @@ export async function POST(request: Request) {
         due_at: dueAt,
         notes,
         assignment_status: "active",
-      });
+      })
+      .select("id")
+      .single();
 
-    if (insertError) {
-      console.error("Prayer request assignment failed:", insertError.message);
+    if (insertError || !newAssignment) {
+      console.error("Prayer request assignment failed:", insertError?.message ?? "No assignment row returned.");
       return NextResponse.json({ error: "The previous assignment was ended, but the new assignment could not be saved. Please review this request." }, { status: 500 });
     }
+
+    await recordPrayerAudit({
+      prayer_request_id: requestId,
+      actor_id: access.user.id,
+      event_type: current ? "assignment_reassigned" : "assignment_created",
+      details: {
+        assignment_id: newAssignment.id,
+        assigned_to: memberId,
+        previous_assignee: current?.assigned_to ?? null,
+      },
+    });
+
+    if (current) {
+      await sendPrayerNotification({
+        recipient_user_id: current.assigned_to,
+        prayer_request_id: requestId,
+        notification_type: "assignment_reassigned",
+        title: "Prayer request assignment updated",
+        message: "A prayer request previously assigned to you has been reassigned.",
+      });
+    }
+
+    await sendPrayerNotification({
+      recipient_user_id: memberId,
+      prayer_request_id: requestId,
+      notification_type: "assignment_received",
+      title: "A prayer request has been assigned to you",
+      message: "A new prayer request is available in your prayer-team workspace.",
+    });
 
     return NextResponse.json({ success: true });
   } catch {

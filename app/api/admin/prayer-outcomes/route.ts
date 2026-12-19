@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/roles";
+import { sendPrayerNotification } from "@/lib/prayer-ministry/notifications";
 
 export async function GET() {
   const access = await requireRole(["admin"]);
@@ -70,7 +71,7 @@ export async function PATCH(request: Request) {
 
     const { data: outcome, error: lookupError } = await supabaseAdmin
       .from("prayer_request_outcomes")
-      .select("id,prayer_request_id,outcome_status,confirmed_by,confirmed_at")
+      .select("id,prayer_request_id,reported_by,outcome_status,confirmed_by,confirmed_at")
       .eq("id", body.id)
       .maybeSingle();
 
@@ -134,6 +135,14 @@ export async function PATCH(request: Request) {
     if (auditError) {
       console.error("Prayer outcome confirmation audit log failed:", auditError.message);
     }
+
+    await sendPrayerNotification({
+      recipient_user_id: outcome.reported_by,
+      prayer_request_id: outcome.prayer_request_id,
+      notification_type: "outcome_confirmed",
+      title: "Your outcome report has been reviewed",
+      message: "An administrator has reviewed and confirmed your reported answered outcome.",
+    });
 
     return NextResponse.json({ success: true, confirmed_at: confirmedAt });
   } catch {

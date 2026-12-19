@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { notifyPrayerAdmins, recordPrayerAudit } from "@/lib/prayer-ministry/notifications";
 
 const categories = [
   "Healing", "Family", "Financial Breakthrough",
@@ -37,22 +38,34 @@ export async function POST(request: Request) {
       // Anonymous requests are allowed.
     }
 
-    const { error } = await supabaseAdmin.from("prayer_requests").insert({
+    const { data: savedRequest, error } = await supabaseAdmin.from("prayer_requests").insert({
       name: name || null,
       email: email || null,
       phone: phone || null,
       category,
       request: prayer,
       follow_up_consent: followUpConsent,
-    });
+    }).select("id").single();
 
-    if (error) {
+    if (error || !savedRequest) {
       console.error("Prayer request submission failed:", error.message);
       return NextResponse.json(
         { error: "We could not submit your request. Please try again." },
         { status: 500 }
       );
     }
+
+    await recordPrayerAudit({
+      prayer_request_id: savedRequest.id,
+      event_type: "request_received",
+      details: { category },
+    });
+    await notifyPrayerAdmins({
+      prayer_request_id: savedRequest.id,
+      notification_type: "new_request",
+      title: "New prayer request received",
+      message: "A new prayer request is waiting for administrator review.",
+    });
 
     return NextResponse.json({ success: true });
   } catch {

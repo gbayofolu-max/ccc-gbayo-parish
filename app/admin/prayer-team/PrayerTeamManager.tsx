@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import PrayerNotifications from "../../prayer-team/PrayerNotifications";
+import PrayerMinistryActivity from "./PrayerMinistryActivity";
 
 type Member = {
   user_id: string;
@@ -147,6 +149,8 @@ export default function PrayerTeamManager() {
 
   return (
     <div className="space-y-8">
+      <PrayerNotifications endpoint="/api/admin/prayer-notifications" />
+      <PrayerMinistryActivity />
       {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
       {message && <p role="status" className="rounded-xl bg-green-50 p-4 text-sm text-green-800">{message}</p>}
 

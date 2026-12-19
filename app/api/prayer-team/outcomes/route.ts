@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { requirePrayerTeamMember } from "@/lib/auth/prayer-team";
+import { notifyPrayerAdmins } from "@/lib/prayer-ministry/notifications";
 
 const outcomeStatuses = [
   "reported_answered",
@@ -148,6 +149,13 @@ export async function POST(request: Request) {
     if (auditError) {
       console.error("Prayer outcome audit logging failed:", auditError.message);
     }
+
+    await notifyPrayerAdmins({
+      prayer_request_id: assignment.prayer_request_id,
+      notification_type: "outcome_reported",
+      title: "Prayer outcome report needs review",
+      message: "A prayer-team member has submitted an outcome report for administrator review.",
+    });
 
     return NextResponse.json({
       success: true,

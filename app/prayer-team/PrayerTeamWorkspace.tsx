@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import PrayerNotifications from "./PrayerNotifications";
 
 type Assignment = {
   assignment_id: string;
@@ -126,6 +127,7 @@ export default function PrayerTeamWorkspace() {
 
   return (
     <section className="space-y-5">
+      <PrayerNotifications endpoint="/api/prayer-team/notifications" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-600">
           {items.length} active assignment{items.length === 1 ? "" : "s"}
