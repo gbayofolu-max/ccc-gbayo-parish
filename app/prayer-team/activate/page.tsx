@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
@@ -10,6 +10,13 @@ export default function PrayerTeamActivatePage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [inviteError, setInviteError] = useState(false);
+
+  useEffect(() => {
+    setInviteError(
+      new URLSearchParams(window.location.search).get("inviteError") === "1"
+    );
+  }, []);
 
   async function activate(event: React.FormEvent) {
     event.preventDefault();
@@ -62,6 +69,12 @@ export default function PrayerTeamActivatePage() {
       <div className="w-full max-w-md rounded-2xl border border-gold/20 bg-navy-mid p-8 shadow-xl">
         <h1 className="font-serif text-2xl font-bold text-gold">Activate Prayer Ministry Account</h1>
         <p className="mt-2 text-sm text-white/70">Create your personal password to access your assigned prayer requests.</p>
+        {inviteError && (
+          <p role="alert" className="mt-6 rounded-lg border border-red-400/30 bg-red-950/30 p-4 text-sm text-red-200">
+            This invitation could not be verified or has expired. Please ask the parish administrator to send you a new invitation.
+          </p>
+        )}
+        {!inviteError && (
         <form onSubmit={activate} className="mt-6 space-y-4">
           <label className="block text-sm text-white/80">
             New password
@@ -76,6 +89,7 @@ export default function PrayerTeamActivatePage() {
             {saving ? "Activating..." : "Set password and continue"}
           </button>
         </form>
+        )}
       </div>
     </main>
   );
