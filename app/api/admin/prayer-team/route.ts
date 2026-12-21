@@ -90,8 +90,7 @@ export async function POST(request: Request) {
       }, { status: 409 });
     }
 
-    const origin = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
-    const redirectTo = `${origin}/auth/callback?next=${encodeURIComponent("/prayer-team/activate")}`;
+    const redirectTo = `https://www.cccgbayoparish.org/auth/callback?next=${encodeURIComponent("/prayer-team/activate")}`;
 
     const { data: invitation, error: inviteError } =
       await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
