@@ -60,17 +60,29 @@ export async function POST(request: Request) {
 
     // Do not invite an email that already belongs to any Supabase account.
     // This protects existing administrators and operators from role overlap.
-    const { data: authUsers, error: authUsersError } =
-      await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    // Search every page so existing parish accounts cannot be missed.
+    let page = 1;
+    const perPage = 1000;
+    let existingAuthUser = null;
 
-    if (authUsersError) {
-      console.error("Supabase account lookup failed:", authUsersError.message);
-      return NextResponse.json({ error: "Unable to verify whether this person already has an account." }, { status: 500 });
+    while (true) {
+      const { data: authUsers, error: authUsersError } =
+        await supabaseAdmin.auth.admin.listUsers({ page, perPage });
+
+      if (authUsersError) {
+        console.error("Supabase account lookup failed:", authUsersError.message);
+        return NextResponse.json({
+          error: "Unable to verify whether this person already has an account.",
+        }, { status: 500 });
+      }
+
+      existingAuthUser = authUsers.users.find(
+        (user) => user.email?.toLowerCase() === email
+      ) ?? null;
+
+      if (existingAuthUser || authUsers.users.length < perPage) break;
+      page += 1;
     }
-
-    const existingAuthUser = authUsers.users.find(
-      (user) => user.email?.toLowerCase() === email
-    );
 
     if (existingAuthUser) {
       return NextResponse.json({
