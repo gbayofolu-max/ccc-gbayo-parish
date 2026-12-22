@@ -41,17 +41,6 @@ export default function PrayerTeamActivatePage() {
       return;
     }
 
-    const membershipResponse = await fetch("/api/prayer-team/assignments", {
-      method: "GET",
-      cache: "no-store",
-    });
-
-    if (!membershipResponse.ok) {
-      setSaving(false);
-      setError("This account is not an active prayer-team member. Please contact the parish administrator.");
-      return;
-    }
-
     const { error: updateError } = await supabase.auth.updateUser({ password });
     setSaving(false);
 
