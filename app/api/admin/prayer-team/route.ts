@@ -104,7 +104,7 @@ export async function POST(request: Request) {
       }, { status: 409 });
     }
 
-    const redirectTo = `https://www.cccgbayoparish.org/auth/callback?next=${encodeURIComponent("/prayer-team/activate")}`;
+    const redirectTo = "https://www.cccgbayoparish.org/prayer-team/activate";
 
     const { data: invitation, error: inviteError } =
       await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
@@ -128,7 +128,7 @@ export async function POST(request: Request) {
           full_name: fullName,
           email,
           phone: phone || null,
-          is_active: true,
+          is_active: false,
           added_by: access.user.id,
         });
 
@@ -136,6 +136,22 @@ export async function POST(request: Request) {
         console.error("Prayer team membership creation failed:", memberError.message);
         return NextResponse.json({
           error: "The invitation was sent, but the team record could not be created. An administrator must resolve this before the invitee signs in.",
+        }, { status: 500 });
+      }
+    } else {
+      const { error: resetError } = await supabaseAdmin
+        .from("prayer_team_members")
+        .update({ is_active: false })
+        .eq("user_id", invitation.user.id);
+
+      if (resetError) {
+        console.error(
+          "Prayer team pending membership reset failed:",
+          resetError.message
+        );
+        return NextResponse.json({
+          error:
+            "The replacement invitation was sent, but the pending membership could not be secured. Please contact the administrator.",
         }, { status: 500 });
       }
     }
