@@ -50,17 +50,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unable to verify this email address." }, { status: 500 });
     }
 
-    if (existing) {
-      return NextResponse.json({
-        error: existing.is_active
-          ? "This person is already an active prayer-team member."
-          : "This person already has a prayer-team record. Ask an administrator to review it.",
-      }, { status: 409 });
-    }
-
-    // Do not invite an email that already belongs to any Supabase account.
-    // This protects existing administrators and operators from role overlap.
-    // Search every page so existing parish accounts cannot be missed.
+    // Locate an existing Auth account without overlooking later pages.
     let page = 1;
     const perPage = 1000;
     let existingAuthUser = null;
@@ -84,9 +74,33 @@ export async function POST(request: Request) {
       page += 1;
     }
 
-    if (existingAuthUser) {
+    const accountAlreadyEstablished = Boolean(
+      existingAuthUser?.email_confirmed_at ||
+      existingAuthUser?.confirmed_at ||
+      existingAuthUser?.last_sign_in_at
+    );
+
+    // An existing membership must belong to the same pending Auth account.
+    if (existing) {
+      if (!existingAuthUser || existing.user_id !== existingAuthUser.id) {
+        return NextResponse.json({
+          error: existing.is_active
+            ? "This person already has an active prayer-team record."
+            : "This person already has a prayer-team record. Ask an administrator to review it.",
+        }, { status: 409 });
+      }
+
+      if (accountAlreadyEstablished) {
+        return NextResponse.json({
+          error: existing.is_active
+            ? "This person is already an established prayer-team member."
+            : "This account already exists. An administrator must review its prayer-team access.",
+        }, { status: 409 });
+      }
+    } else if (existingAuthUser && accountAlreadyEstablished) {
+      // Never attach an established parish account to the prayer team automatically.
       return NextResponse.json({
-        error: "This email already has a parish account. An administrator must review the existing account before adding prayer-team access.",
+        error: "This email already belongs to an established parish account. An administrator must review it before adding prayer-team access.",
       }, { status: 409 });
     }
 
@@ -105,25 +119,33 @@ export async function POST(request: Request) {
       }, { status: 502 });
     }
 
-    const { error: memberError } = await supabaseAdmin
-      .from("prayer_team_members")
-      .insert({
-        user_id: invitation.user.id,
-        full_name: fullName,
-        email,
-        phone: phone || null,
-        is_active: true,
-        added_by: access.user.id,
-      });
+    // A retry reuses the existing membership; it must never insert a duplicate.
+    if (!existing) {
+      const { error: memberError } = await supabaseAdmin
+        .from("prayer_team_members")
+        .insert({
+          user_id: invitation.user.id,
+          full_name: fullName,
+          email,
+          phone: phone || null,
+          is_active: true,
+          added_by: access.user.id,
+        });
 
-    if (memberError) {
-      console.error("Prayer team membership creation failed:", memberError.message);
-      return NextResponse.json({
-        error: "The invitation was sent, but the team record could not be created. An administrator must resolve this before the invitee signs in.",
-      }, { status: 500 });
+      if (memberError) {
+        console.error("Prayer team membership creation failed:", memberError.message);
+        return NextResponse.json({
+          error: "The invitation was sent, but the team record could not be created. An administrator must resolve this before the invitee signs in.",
+        }, { status: 500 });
+      }
     }
 
-    return NextResponse.json({ success: true, message: `Invitation sent to ${email}.` });
+    return NextResponse.json({
+      success: true,
+      message: existing
+        ? `A replacement invitation was requested for ${email}.`
+        : `Invitation sent to ${email}.`,
+    });
   } catch {
     return NextResponse.json({ error: "Invalid invitation request." }, { status: 400 });
   }
