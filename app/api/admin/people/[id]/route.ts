@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { requireRole } from "@/lib/auth/roles";
+import { requireSuperAdmin, SUPER_ADMIN_EMAIL } from "@/lib/auth/roles";
 
 export const runtime = "nodejs";
 
@@ -17,12 +17,26 @@ async function anotherAdminExists(excludeId: string) {
 
 // Change someone's role or set a new password.
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const access = await requireRole(["admin"]);
+  const access = await requireSuperAdmin();
   if (!access.ok) {
     return NextResponse.json({ error: access.error }, { status: access.status });
   }
 
   const { id } = await params;
+
+  // Never allow the protected Super Admin account to be modified or removed.
+  const { data: targetAuth, error: targetAuthError } =
+    await supabaseAdmin.auth.admin.getUserById(id);
+
+  if (targetAuthError || !targetAuth.user) {
+    return NextResponse.json({ error: "Unable to verify this account." }, { status: 500 });
+  }
+
+  if (targetAuth.user.email?.toLowerCase() === SUPER_ADMIN_EMAIL) {
+    return NextResponse.json({
+      error: "The Super Admin account is protected and cannot be changed or removed here.",
+    }, { status: 403 });
+  }
   const body = await req.json();
 
   const { data: person } = await supabaseAdmin
@@ -68,12 +82,26 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
 // Remove someone's access: they are taken off the team list and their account is switched off.
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const access = await requireRole(["admin"]);
+  const access = await requireSuperAdmin();
   if (!access.ok) {
     return NextResponse.json({ error: access.error }, { status: access.status });
   }
 
   const { id } = await params;
+
+  // Never allow the protected Super Admin account to be modified or removed.
+  const { data: targetAuth, error: targetAuthError } =
+    await supabaseAdmin.auth.admin.getUserById(id);
+
+  if (targetAuthError || !targetAuth.user) {
+    return NextResponse.json({ error: "Unable to verify this account." }, { status: 500 });
+  }
+
+  if (targetAuth.user.email?.toLowerCase() === SUPER_ADMIN_EMAIL) {
+    return NextResponse.json({
+      error: "The Super Admin account is protected and cannot be changed or removed here.",
+    }, { status: 403 });
+  }
 
   if (id === access.user.id) {
     return NextResponse.json({ error: "You cannot remove your own access" }, { status: 400 });

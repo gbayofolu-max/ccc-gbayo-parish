@@ -14,9 +14,10 @@ export async function requirePrayerTeamMember() {
 
   const { data: member, error } = await supabaseAdmin
     .from("prayer_team_members")
-    .select("user_id,full_name,email,is_active")
+    .select("user_id,full_name,email,is_active,removed_at")
     .eq("user_id", user.id)
     .eq("is_active", true)
+    .is("removed_at", null)
     .maybeSingle();
 
   if (error) {

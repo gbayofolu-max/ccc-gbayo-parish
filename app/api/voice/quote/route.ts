@@ -2,28 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { createEmbedding } from "@/ai/embeddings/jina";
 import { searchDocuments } from "@/ai/search/search";
 import { buildHymnIndex, matchHymn, rankVerses, type HymnIndex, type HymnRow } from "@/lib/voice/quoteMatch";
+import { requireBearerRole } from "@/lib/auth/bearer-role";
+import { consumeStaffRateLimit } from "@/lib/auth/rate-limit";
 
 // Finds the hymn or Bible verse that a spoken or sung sentence is quoting, even when no number or reference is said.
 //  - Hymns: matched word-for-word against the hymn book (Yoruba or English), no AI cost.
 //  - Bible verses: the verse search proposes candidates, then the words actually spoken decide which one it really is.
 // Only signed-in staff may use it, and it is rate limited.
 
-const calls: number[] = [];
 let hymnCache: { index: HymnIndex; at: number } | null = null;
 
-async function isSignedIn(request: NextRequest): Promise<boolean> {
-  const header = request.headers.get("authorization") ?? "";
-  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!token || !url || !key) return false;
-  try {
-    const res = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: `Bearer ${token}`, apikey: key }, cache: "no-store" });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
 
 async function loadHymns(): Promise<HymnIndex | null> {
   if (hymnCache && Date.now() - hymnCache.at < 10 * 60 * 1000) return hymnCache.index;
@@ -45,12 +33,26 @@ async function loadHymns(): Promise<HymnIndex | null> {
 
 export async function POST(request: NextRequest) {
   try {
-    if (!(await isSignedIn(request))) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+    const access = await requireBearerRole(request, ["admin", "operator"]);
+    if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
 
-    const now = Date.now();
-    while (calls.length && now - calls[0] > 60000) calls.shift();
-    if (calls.length >= 15) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
-    calls.push(now);
+    const rateLimit = await consumeStaffRateLimit(access.userId, "voice_quote");
+    if (!rateLimit.ok) {
+      return NextResponse.json(
+        {
+          error: rateLimit.status === 429
+            ? "Too many requests."
+            : "Rate limiting is temporarily unavailable.",
+        },
+        {
+          status: rateLimit.status,
+          headers: {
+            "Retry-After": String(rateLimit.retryAfter),
+            "Cache-Control": "no-store",
+          },
+        }
+      );
+    }
 
     const body = await request.json();
     const text = typeof body?.text === "string" ? body.text.trim().slice(0, 300) : "";

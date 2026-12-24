@@ -19,7 +19,7 @@ export async function POST() {
 
   const { data: member, error: lookupError } = await supabaseAdmin
     .from("prayer_team_members")
-    .select("user_id,email,is_active")
+    .select("user_id,email,is_active,removed_at")
     .eq("user_id", user.id)
     .maybeSingle();
 
@@ -35,6 +35,14 @@ export async function POST() {
     return NextResponse.json(
       { error: "No prayer team invitation was found for this account. Please contact the parish administrator." },
       { status: 404 }
+    );
+  }
+
+  // A removed membership is permanent; only an administrator can create a new invitation.
+  if (member.removed_at) {
+    return NextResponse.json(
+      { error: "This prayer team membership has been removed. Please contact the parish administrator." },
+      { status: 403 }
     );
   }
 
@@ -54,17 +62,27 @@ export async function POST() {
     return NextResponse.json({ success: true });
   }
 
-  const { error: updateError } = await supabaseAdmin
+  const { data: activatedMember, error: updateError } = await supabaseAdmin
     .from("prayer_team_members")
     .update({ is_active: true })
     .eq("user_id", user.id)
-    .eq("is_active", false);
+    .eq("is_active", false)
+    .is("removed_at", null)
+    .select("user_id")
+    .maybeSingle();
 
   if (updateError) {
     console.error("Prayer team activation update failed:", updateError.message);
     return NextResponse.json(
       { error: "Your account was verified, but team access could not be activated. Please contact the parish administrator." },
       { status: 500 }
+    );
+  }
+
+  if (!activatedMember) {
+    return NextResponse.json(
+      { error: "Membership could not be activated. Please contact the parish administrator." },
+      { status: 409 }
     );
   }
 

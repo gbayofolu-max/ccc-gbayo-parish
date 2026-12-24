@@ -3,6 +3,23 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 
 export type AppRole = "admin" | "operator";
 
+export const SUPER_ADMIN_EMAIL = "gbayofolu@gmail.com";
+
+export async function requireSuperAdmin() {
+  const access = await requireRole(["admin"]);
+  if (!access.ok) return access;
+
+  if (access.user.email?.toLowerCase() !== SUPER_ADMIN_EMAIL) {
+    return {
+      ok: false as const,
+      status: 403 as const,
+      error: "Only the Super Admin can manage administrator access.",
+    };
+  }
+
+  return access;
+}
+
 type RoleResult =
   | { ok: true; user: { id: string; email?: string | null }; role: AppRole }
   | { ok: false; status: 401 | 403; error: string };

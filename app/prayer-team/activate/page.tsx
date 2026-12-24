@@ -94,13 +94,15 @@ export default function PrayerTeamActivatePage() {
       }
 
       const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession();
+
+      const user = session?.user;
 
       if (cancelled) return;
 
-      if (userError || !user) {
+      if (sessionError || !user) {
         setError("Your invitation could not be verified or has expired. Please open the latest invitation email again, or ask the parish administrator for a new one.");
         setVerifying(false);
         return;
@@ -140,9 +142,12 @@ export default function PrayerTeamActivatePage() {
     setSaving(true);
     const supabase = createClient();
 
-    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    const {
+      data: { session },
+      error: sessionError,
+    } = await supabase.auth.getSession();
 
-    if (userError || !user) {
+    if (sessionError || !session?.user) {
       setSaving(false);
       setError("Your invitation session is missing or expired. Please open the latest invitation email again.");
       return;

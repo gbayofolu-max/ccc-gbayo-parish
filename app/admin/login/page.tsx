@@ -53,7 +53,9 @@ function LoginForm() {
         <h1 className="mb-1 text-center font-serif text-2xl font-bold text-gold">
           CCC Gbayo Parish
         </h1>
-        <p className="mb-6 text-center text-sm text-white/60">Admin Sign In</p>
+        <p className="mb-6 text-center text-sm text-white/60">
+          {redirectTo === "/prayer-team" ? "Prayer Ministry Sign In" : "Admin Sign In"}
+        </p>
 
         {denied && (
           <p className="mb-4 text-sm text-red-400">

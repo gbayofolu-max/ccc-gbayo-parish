@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { askGroq } from "@/ai/llm/groq";
+import { requireBearerRole } from "@/lib/auth/bearer-role";
+import { consumeStaffRateLimit } from "@/lib/auth/rate-limit";
 
 // Turns a short spoken sentence into ONE screen command. Only signed-in staff may use it, and it is rate limited,
 // so nobody can run up the AI keys through this address.
@@ -21,38 +23,30 @@ Commands:
 
 Common mishearings: "psalm" is often heard as "sam", "salm", "some" or "palm", so "sam 91" means Psalm 91. "next" means the next verse or slide. Yoruba and English are often mixed in one sentence: look for the command inside it, for example "e je ka dide ... orin hymn number 377" is hymn 377.`;
 
-const calls: number[] = [];
 
-async function isSignedIn(request: NextRequest): Promise<boolean> {
-  const header = request.headers.get("authorization") ?? "";
-  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!token || !url || !key) return false;
-
-  try {
-    const res = await fetch(`${url}/auth/v1/user`, {
-      headers: { Authorization: `Bearer ${token}`, apikey: key },
-      cache: "no-store",
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
 
 export async function POST(request: NextRequest) {
   try {
-    if (!(await isSignedIn(request))) {
-      return NextResponse.json({ error: "Sign in first." }, { status: 401 });
-    }
+    const access = await requireBearerRole(request, ["admin", "operator"]);
+    if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
 
-    const now = Date.now();
-    while (calls.length && now - calls[0] > 60000) calls.shift();
-    if (calls.length >= 20) {
-      return NextResponse.json({ error: "Too many requests. Try again in a minute." }, { status: 429 });
+    const rateLimit = await consumeStaffRateLimit(access.userId, "voice_intent");
+    if (!rateLimit.ok) {
+      return NextResponse.json(
+        {
+          error: rateLimit.status === 429
+            ? "Too many requests. Try again in a minute."
+            : "Rate limiting is temporarily unavailable.",
+        },
+        {
+          status: rateLimit.status,
+          headers: {
+            "Retry-After": String(rateLimit.retryAfter),
+            "Cache-Control": "no-store",
+          },
+        }
+      );
     }
-    calls.push(now);
 
     const body = await request.json();
     const text = typeof body?.text === "string" ? body.text.trim().slice(0, 240) : "";

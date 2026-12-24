@@ -55,6 +55,7 @@ export default function ChurchSettingsPage() {
   const [usage, setUsage] = useState<Usage | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
   const [me, setMe] = useState("");
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
 
   const [newEmail, setNewEmail] = useState("");
   const [newRole, setNewRole] = useState<"admin" | "operator">("operator");
@@ -82,6 +83,7 @@ export default function ChurchSettingsPage() {
       setUsage(sData.usage ?? null);
       setPeople(pData.people ?? []);
       setMe(pData.me ?? "");
+      setIsSuperAdmin(pData.isSuperAdmin === true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load this page.");
     }
@@ -287,7 +289,11 @@ export default function ChurchSettingsPage() {
                       <select
                         className="rounded-lg border border-gray-300 px-2 py-1 text-sm"
                         value={person.role}
-                        disabled={person.id === me}
+                        disabled={
+                          !isSuperAdmin ||
+                          person.id === me ||
+                          person.email.toLowerCase() === "gbayofolu@gmail.com"
+                        }
                         onChange={(e) => changeRole(person, e.target.value as "admin" | "operator")}
                       >
                         <option value="admin">Admin</option>
@@ -296,13 +302,17 @@ export default function ChurchSettingsPage() {
                     </td>
                     <td className="py-3 pr-4 text-navy-light/70">{formatDate(person.last_sign_in_at)}</td>
                     <td className="py-3">
-                      <button onClick={() => setPassword(person)} className="mr-3 text-sm font-medium text-navy hover:underline">
-                        Set password
-                      </button>
-                      {person.id !== me && (
-                        <button onClick={() => removePerson(person)} className="text-sm font-medium text-red-600 hover:underline">
-                          Remove
-                        </button>
+                      {isSuperAdmin && person.email.toLowerCase() !== "gbayofolu@gmail.com" && (
+                        <>
+                          <button onClick={() => setPassword(person)} className="mr-3 text-sm font-medium text-navy hover:underline">
+                            Set password
+                          </button>
+                          {person.id !== me && (
+                            <button onClick={() => removePerson(person)} className="text-sm font-medium text-red-600 hover:underline">
+                              Remove
+                            </button>
+                          )}
+                        </>
                       )}
                     </td>
                   </tr>
@@ -311,18 +321,26 @@ export default function ChurchSettingsPage() {
             </table>
           </div>
 
-          <h3 className="mt-6 text-sm font-semibold uppercase tracking-wide text-navy">Add a person</h3>
-          <div className="mt-3 grid gap-3 sm:grid-cols-4">
-            <input className={`${inputClass} sm:col-span-2`} placeholder="Email address" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
-            <select className={inputClass} value={newRole} onChange={(e) => setNewRole(e.target.value as "admin" | "operator")}>
-              <option value="operator">Operator</option>
-              <option value="admin">Admin</option>
-            </select>
-            <input className={inputClass} type="text" placeholder="First password (10+ characters)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
-          </div>
-          <button onClick={addPerson} className="mt-3 rounded-lg bg-gold px-5 py-2 text-sm font-semibold text-navy">
-            Add person
-          </button>
+          {isSuperAdmin ? (
+            <>
+              <h3 className="mt-6 text-sm font-semibold uppercase tracking-wide text-navy">Add a person</h3>
+              <div className="mt-3 grid gap-3 sm:grid-cols-4">
+                <input className={`${inputClass} sm:col-span-2`} placeholder="Email address" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
+                <select className={inputClass} value={newRole} onChange={(e) => setNewRole(e.target.value as "admin" | "operator")}>
+                  <option value="operator">Operator</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <input className={inputClass} type="text" placeholder="First password (10+ characters)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+              </div>
+              <button onClick={addPerson} className="mt-3 rounded-lg bg-gold px-5 py-2 text-sm font-semibold text-navy">
+                Add person
+              </button>
+            </>
+          ) : (
+            <p className="mt-5 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
+              Administrator access is managed by the Super Admin. You can view the team list, but cannot add, remove, or change administrator accounts.
+            </p>
+          )}
 
           {peopleMessage && <p className="mt-4 text-sm text-green-700">{peopleMessage}</p>}
           {peopleError && <p className="mt-4 text-sm text-red-600">{peopleError}</p>}

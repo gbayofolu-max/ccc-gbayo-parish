@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     const [{ data: member, error: memberError }, { data: prayerRequest, error: requestError }] =
       await Promise.all([
         supabaseAdmin.from("prayer_team_members")
-          .select("user_id").eq("user_id", memberId).eq("is_active", true).maybeSingle(),
+          .select("user_id").eq("user_id", memberId).eq("is_active", true).is("removed_at", null).maybeSingle(),
         supabaseAdmin.from("prayer_requests")
           .select("id,status").eq("id", requestId).is("deleted_at", null).maybeSingle(),
       ]);

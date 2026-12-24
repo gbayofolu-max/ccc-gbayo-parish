@@ -10,6 +10,8 @@ type Member = {
   email: string;
   phone: string | null;
   is_active: boolean;
+  removed_at: string | null;
+  account_established: boolean;
 };
 
 type PrayerRequest = {
@@ -100,6 +102,37 @@ export default function PrayerTeamManager() {
     }
   }
 
+  async function updateMember(member: Member, action: "suspend" | "reactivate" | "remove" | "resend") {
+    const descriptions = {
+      suspend: `Suspend ${member.full_name}? They will lose Prayer Team access, but their records will remain.`,
+      reactivate: `Reactivate ${member.full_name}'s Prayer Team access?`,
+      remove: `Remove ${member.full_name} from the Prayer Team? Their historical records will be preserved and active assignments will be ended.`,
+      resend: `Resend the Prayer Team invitation to ${member.email}?`,
+    };
+
+    if (!window.confirm(descriptions[action])) return;
+
+    setSaving(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch("/api/admin/prayer-team", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: member.user_id, action }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to update this member.");
+      setMessage(data.message || "Member updated.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to update this member.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function assign(event: React.FormEvent) {
     event.preventDefault();
     setSaving(true);
@@ -131,7 +164,7 @@ export default function PrayerTeamManager() {
     }
   }
 
-  const activeMembers = members.filter((member) => member.is_active);
+  const activeMembers = members.filter((member) => member.is_active && !member.removed_at);
   const assignedRequestIds = new Set(
     assignments
       .filter((item) => item.assignment_status === "active" && !item.ended_at)
@@ -226,14 +259,58 @@ export default function PrayerTeamManager() {
         ) : (
           <div className="mt-4 divide-y divide-slate-100">
             {members.map((member) => (
-              <div key={member.user_id} className="flex flex-wrap justify-between gap-2 py-3">
-                <div>
+              <div key={member.user_id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+                <div className="min-w-0">
                   <p className="font-semibold text-navy">{member.full_name}</p>
                   <p className="text-sm text-slate-600">{member.email}{member.phone ? ` · ${member.phone}` : ""}</p>
+                  <span className={`mt-1 inline-block text-xs font-semibold ${
+                    member.removed_at ? "text-red-700" : member.is_active ? "text-green-700" : "text-amber-700"
+                  }`}>
+                    {member.removed_at
+                      ? "Removed"
+                      : member.is_active
+                        ? "Active"
+                        : member.account_established
+                          ? "Suspended"
+                          : "Invitation pending"}
+                  </span>
                 </div>
-                <span className={`text-sm font-semibold ${member.is_active ? "text-green-700" : "text-slate-500"}`}>
-                  {member.is_active ? "Active" : "Inactive"}
-                </span>
+                {!member.removed_at && (
+                  <div className="flex flex-wrap gap-2">
+                    {member.is_active ? (
+                      <button
+                        disabled={saving}
+                        onClick={() => void updateMember(member, "suspend")}
+                        className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 disabled:opacity-50"
+                      >
+                        Suspend
+                      </button>
+                    ) : member.account_established ? (
+                      <button
+                        disabled={saving}
+                        onClick={() => void updateMember(member, "reactivate")}
+                        className="rounded-lg border border-green-300 px-3 py-2 text-xs font-semibold text-green-800 disabled:opacity-50"
+                      >
+                        Reactivate
+                      </button>
+                    ) : (
+                      <button
+                        disabled={saving}
+                        onClick={() => void updateMember(member, "resend")}
+                        className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-navy disabled:opacity-50"
+                      >
+                        Resend invitation
+                      </button>
+                    )}
+                    <button
+                      disabled={saving}
+                      onClick={() => void updateMember(member, "remove")}
+                      className="rounded-lg border border-red-300 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-50"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>

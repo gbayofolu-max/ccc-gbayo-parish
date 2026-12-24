@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import Link from "next/link";
+import LogoutButton from "@/components/admin/LogoutButton";
 import { requirePrayerTeamMember } from "@/lib/auth/prayer-team";
 import PrayerTeamWorkspace from "./PrayerTeamWorkspace";
 
@@ -27,9 +27,7 @@ export default async function PrayerTeamPage() {
             <h1 className="mt-1 font-serif text-3xl font-bold text-navy">Prayer Ministry Workspace</h1>
             <p className="mt-2 text-sm text-slate-600">Welcome, {access.member.full_name}.</p>
           </div>
-          <Link href="/admin/login" className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-navy hover:bg-white">
-            Sign out
-          </Link>
+          <LogoutButton returnTo="/" />
         </div>
         <PrayerTeamWorkspace />
       </div>

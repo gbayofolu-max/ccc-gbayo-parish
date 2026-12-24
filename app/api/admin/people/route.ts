@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { requireRole } from "@/lib/auth/roles";
+import { requireRole, requireSuperAdmin, SUPER_ADMIN_EMAIL } from "@/lib/auth/roles";
 
 export const runtime = "nodejs";
 
@@ -28,13 +28,14 @@ export async function GET() {
 
   return NextResponse.json({
     me: access.user.id,
+    isSuperAdmin: access.user.email?.toLowerCase() === SUPER_ADMIN_EMAIL,
     people: (rows ?? []).map((r: any) => ({ ...r, last_sign_in_at: lastSeen.get(r.id) ?? null })),
   });
 }
 
 // Add a person who can sign in. The admin chooses their first password and passes it on privately.
 export async function POST(req: NextRequest) {
-  const access = await requireRole(["admin"]);
+  const access = await requireSuperAdmin();
   if (!access.ok) {
     return NextResponse.json({ error: access.error }, { status: access.status });
   }
