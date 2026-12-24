@@ -10,7 +10,7 @@ import QuickSuggestions from "@/components/presentation/QuickSuggestions";
 import { BOOK_NAMES, canonicalBook } from "@/lib/voice/parseSpoken";
 import ProjectorScreen, { COLUMN_MARK, type ScreenCommand } from "@/components/presentation/ProjectorScreen";
 
-type Tab = "verse" | "hymn" | "custom";
+type Tab = "verse" | "hymn" | "custom" | "sermon";
 type HymnLanguage = "both" | "yoruba" | "english";
 type SlideMode = "all" | "split";
 
@@ -274,6 +274,8 @@ export default function PresentationControlPage() {
 
   const [customTitle, setCustomTitle] = useState("");
   const [customBody, setCustomBody] = useState("");
+  const [sermonTitle, setSermonTitle] = useState("");
+  const [sermonBody, setSermonBody] = useState("");
 
   const [result, setResult] = useState<LookupResult | null>(null);
   const [slideMode, setSlideMode] = useState<SlideMode>("all");
@@ -884,6 +886,9 @@ export default function PresentationControlPage() {
               <button onClick={() => setTab("hymn")} className={tabClass(tab === "hymn")}>
                 Hymn
               </button>
+              <button type="button" onClick={() => setTab("sermon")} className={tabClass(tab === "sermon")}>
+                Sermon Slides
+              </button>
               <button onClick={() => setTab("custom")} className={tabClass(tab === "custom")}>
                 Announcement
               </button>
@@ -958,6 +963,38 @@ export default function PresentationControlPage() {
                 </div>
                 <button onClick={() => lookupHymn(hymnNumber, hymnLanguage, autoShow)} className="w-full rounded-lg bg-gold px-4 py-2 font-semibold text-navy">
                   Look Up
+                </button>
+              </div>
+            )}
+
+            {tab === "sermon" && (
+              <div className="space-y-4 rounded-2xl border border-gold/50 bg-white p-6 shadow-sm">
+                <h2 className="font-serif text-xl font-bold text-navy">Sermon Slides</h2>
+                <p className="text-sm text-navy">
+                  Paste your sermon slides below. Put --- on a line by itself between slides.
+                  Preview first, then show on screen.
+                </p>
+                <div>
+                  <label className={labelClass}>Sermon title</label>
+                  <input className={inputClass} value={sermonTitle}
+                    onChange={(e) => setSermonTitle(e.target.value)}
+                    placeholder="Sermon title" />
+                </div>
+                <div>
+                  <label className={labelClass}>Slide text</label>
+                  <textarea className={inputClass} rows={12} value={sermonBody}
+                    onChange={(e) => setSermonBody(e.target.value)}
+                    placeholder={"Introduction\\n---\\nMain point\\n---\\nConclusion"} />
+                </div>
+                <button type="button" disabled={!sermonBody.trim()}
+                  className="w-full rounded-lg bg-gold px-4 py-3 font-semibold text-navy disabled:opacity-40"
+                  onClick={() => applyResult({
+                    content_type: "announcement",
+                    title: sermonTitle.trim() || "Sermon",
+                    body_text: sermonBody.trim(),
+                    reference: null, language: null, verses: null
+                  }, false)}>
+                  Prepare sermon slides
                 </button>
               </div>
             )}
@@ -1072,6 +1109,13 @@ export default function PresentationControlPage() {
                             {n} verse{n > 1 ? "s" : ""} per slide
                           </option>
                         ))}
+                      </select>
+                    )}
+                    {slides.length > 1 && (
+                      <select aria-label="Select slide"
+                        className="rounded-lg border border-gray-300 px-2 py-2 text-sm"
+                        value={slideIndex} onChange={(e) => goTo(Number(e.target.value))}>
+                        {slides.map((_, i) => <option key={i} value={i}>Slide {i + 1}</option>)}
                       </select>
                     )}
                     {slides.length > 1 && (
