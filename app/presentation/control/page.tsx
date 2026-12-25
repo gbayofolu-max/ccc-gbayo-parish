@@ -1156,6 +1156,19 @@ export default function PresentationControlPage() {
           <div className="md:sticky md:top-6 md:self-start">
             {slide ? (
               <div>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-widest text-navy-light/70">Presenter Studio</p>
+                    <h2 className="text-lg font-bold text-navy">Current slide</h2>
+                  </div>
+                  <span className="rounded-full border border-navy/15 bg-white px-3 py-1 text-xs font-semibold text-navy">
+                    {liveIndex === null
+                      ? "Preview mode"
+                      : liveIndex === slideIndex
+                        ? "Selected slide is live"
+                        : `Slide ${liveIndex + 1} is live`}
+                  </span>
+                </div>
                 <ScreenPreview
                   title={slide.title}
                   text={slide.text}
@@ -1171,6 +1184,29 @@ export default function PresentationControlPage() {
                   command={voice.lastScroll}
                   onUserScroll={voice.sendRatio}
                 />
+
+                <div className="mt-3 rounded-xl border border-navy/15 bg-white p-4">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold uppercase tracking-widest text-navy">Up next</h3>
+                    {slides[slideIndex + 1] && (
+                      <span className="text-xs text-navy-light/70">
+                        Slide {slideIndex + 2} of {slides.length}
+                      </span>
+                    )}
+                  </div>
+                  {slides[slideIndex + 1] ? (
+                    <div className="space-y-1">
+                      {slides[slideIndex + 1].title && (
+                        <p className="font-semibold text-navy">{slides[slideIndex + 1].title}</p>
+                      )}
+                      <p className="max-h-32 overflow-y-auto whitespace-pre-wrap text-sm text-navy-light">
+                        {slides[slideIndex + 1].text}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-navy-light/70">End of loaded slides.</p>
+                  )}
+                </div>
 
                 {(result?.content_type === "verse" || result?.content_type === "hymn" || slides.length > 1) && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white p-3">
