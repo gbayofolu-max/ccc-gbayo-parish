@@ -29,6 +29,7 @@ export interface ProjectorScreenProps {
   title: string | null;
   text: string;
   numbered: boolean;
+  sermonFormatting?: boolean;
   language: string | null;
   fontFamily: string | null;
   fontSize: string | null;
@@ -123,6 +124,25 @@ export default function ProjectorScreen(props: ProjectorScreenProps) {
   onUserScrollRef.current = props.onUserScroll;
 
   const parsed = useMemo(() => buildLines(text, numbered), [text, numbered]);
+  const sermonStyles = useMemo(() => {
+    if (!props.sermonFormatting) return [];
+    let bold = false;
+    let italic = false;
+    return parsed.tokens.map((token) => {
+      let display = "";
+      const runs: { text: string; bold: boolean; italic: boolean }[] = [];
+      for (const part of token.text.split(/(\\*\\*|\\*)/)) {
+        if (part === "**") bold = !bold;
+        else if (part === "*") italic = !italic;
+        else if (part) {
+          display += part;
+          runs.push({ text: part, bold, italic });
+        }
+      }
+      return { display, runs };
+    });
+  }, [parsed, props.sermonFormatting]);
+
   const items = useMemo(() => layout(parsed), [parsed]);
   const hasColumns = items.some((i) => i.type === "cols");
   const base = ((Math.min(width, (height * 16) / 9) * sizeVw(props.fontSize)) / 100) * (hasColumns ? 0.8 : 1);
@@ -290,7 +310,15 @@ export default function ProjectorScreen(props: ProjectorScreenProps) {
   function renderLine(li: number) {
     const ln = parsed.lines[li];
     return (
-      <div key={li}>
+      <div key={li} style={(() => {
+        if (!props.sermonFormatting) return {};
+        const line = parsed.tokens.slice(ln.start, ln.end)
+          .map((t, i) => sermonStyles[ln.start + i]?.display ?? t.text)
+          .join(" ").trim();
+        const letters = line.replace(/[^a-zA-Z]/g, "");
+        const heading = letters.length >= 2 && letters === letters.toUpperCase();
+        return heading ? { fontWeight: 700, fontSize: "1.18em" } : {};
+      })()}>
         {parsed.tokens.slice(ln.start, ln.end).map((token, offset) => {
           const index = ln.start + offset;
           return (
@@ -301,7 +329,13 @@ export default function ProjectorScreen(props: ProjectorScreenProps) {
               }}
               style={wordStyle(index, token.isNumber)}
             >
-              {token.text}{" "}
+              {props.sermonFormatting
+                ? sermonStyles[index]?.runs.map((run, i) => (
+                    <span key={i} style={{ fontWeight: run.bold ? 700 : undefined, fontStyle: run.italic ? "italic" : undefined }}>
+                      {run.text}
+                    </span>
+                  ))
+                : token.text}{" "}
             </span>
           );
         })}

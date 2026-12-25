@@ -235,6 +235,7 @@ export default function PresentationPage() {
           title={state?.title ?? null}
           text={body}
           numbered={numbered}
+          sermonFormatting={state?.content_type === "sermon"}
           language={state?.language ?? null}
           fontFamily={state?.font_family ?? null}
           fontSize={state?.font_size ?? null}

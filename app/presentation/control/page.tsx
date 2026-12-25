@@ -155,7 +155,7 @@ function buildSlides(
   }
 
   // Announcements: a line holding only --- starts a new slide, in every mode.
-  if (result.content_type === "announcement") {
+  if (result.content_type === "announcement" || result.content_type === "sermon") {
     const parts = result.body_text
       .split(/\n\s*---+\s*\n/)
       .map((part) => part.trim())
@@ -203,6 +203,7 @@ function ScreenPreview(props: {
   lineSpacing: string;
   autoFit: boolean;
   numbered: boolean;
+  sermonFormatting?: boolean;
   pos: number;
   step: number;
   command: ScreenCommand | null;
@@ -234,6 +235,7 @@ function ScreenPreview(props: {
             title={props.title}
             text={props.text}
             numbered={props.numbered}
+            sermonFormatting={props.sermonFormatting}
             language={props.language}
             fontFamily={props.fontFamily}
             fontSize={props.fontSize}
@@ -989,7 +991,7 @@ export default function PresentationControlPage() {
                 <button type="button" disabled={!sermonBody.trim()}
                   className="w-full rounded-lg bg-gold px-4 py-3 font-semibold text-navy disabled:opacity-40"
                   onClick={() => applyResult({
-                    content_type: "announcement",
+                    content_type: "sermon",
                     title: sermonTitle.trim() || "Sermon",
                     body_text: sermonBody.trim(),
                     reference: null, language: null, verses: null
@@ -1083,6 +1085,7 @@ export default function PresentationControlPage() {
                   lineSpacing={lineSpacing}
                   autoFit={autoFit}
                   numbered={result?.content_type === "verse"}
+                  sermonFormatting={result?.content_type === "sermon"}
                   pos={isLive && liveIndex === Math.min(slideIndex, Math.max(slides.length - 1, 0)) ? voice.reading.word : -1}
                   step={voice.stepLines}
                   command={voice.lastScroll}
