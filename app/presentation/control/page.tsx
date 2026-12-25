@@ -278,6 +278,8 @@ export default function PresentationControlPage() {
   const [customBody, setCustomBody] = useState("");
   const [sermonTitle, setSermonTitle] = useState("");
   const [sermonBody, setSermonBody] = useState("");
+  const [sermonNotes, setSermonNotes] = useState<Record<string, string>>({});
+  const [notesOpen, setNotesOpen] = useState(false);
 
   const [result, setResult] = useState<LookupResult | null>(null);
   const [slideMode, setSlideMode] = useState<SlideMode>("all");
@@ -301,6 +303,9 @@ export default function PresentationControlPage() {
   );
   const slide = slides[Math.min(slideIndex, Math.max(slides.length - 1, 0))] ?? null;
   const isLive = liveIndex !== null;
+  const noteKey = result?.content_type === "sermon"
+    ? JSON.stringify([result.title, result.body_text, slideIndex])
+    : "";
 
   // Remember this device's settings so they only have to be chosen once.
   useEffect(() => {
@@ -1125,6 +1130,42 @@ export default function PresentationControlPage() {
                       <span className="ml-auto text-sm font-semibold text-navy">
                         {Math.min(slideIndex, slides.length - 1) + 1} / {slides.length}
                       </span>
+                    )}
+                  </div>
+                )}
+                {result?.content_type === "sermon" && (
+                  <div className="mt-4 rounded-xl border border-gold/50 bg-white p-4">
+                    <button
+                      type="button"
+                      aria-expanded={notesOpen}
+                      onClick={() => setNotesOpen(!notesOpen)}
+                      className="rounded-lg bg-navy px-4 py-2 text-sm font-semibold text-gold"
+                    >
+                      {notesOpen ? "Hide Speaker Notes" : "Speaker Notes"}
+                    </button>
+                    {notesOpen && (
+                      <div className="mt-3 space-y-2">
+                        <label htmlFor="speaker-notes" className={labelClass}>
+                          Private notes — Slide {slideIndex + 1}
+                        </label>
+                        <textarea
+                          id="speaker-notes"
+                          className={inputClass}
+                          rows={6}
+                          placeholder="Add reminders, explanations or speaking points for this slide..."
+                          value={sermonNotes[noteKey] ?? ""}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            setSermonNotes((previous) => ({
+                              ...previous,
+                              [noteKey]: value,
+                            }));
+                          }}
+                        />
+                        <p className="text-xs text-navy-light/70">
+                          Visible only on this controller. Notes are kept for this session.
+                        </p>
+                      </div>
                     )}
                   </div>
                 )}
