@@ -34,6 +34,26 @@ interface Slide {
   text: string;
 }
 
+function draftSpeakerNotes(slide: Slide): string {
+  const lines = slide.text
+    .split(/\n+/)
+    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/\*/g, "").trim())
+    .filter(Boolean);
+
+  const points = lines
+    .flatMap((line) => line.split(/(?<=[.!?])\s+/))
+    .filter(Boolean)
+    .slice(0, 4);
+
+  if (!points.length) return "";
+
+  return [
+    `Introduce the point: ${points[0]}`,
+    ...points.slice(1).map((point) => `Explain: ${point}`),
+    "Application: How can the congregation put this into practice?",
+  ].join("\n\n");
+}
+
 interface ScreenState {
   content_type: string;
   title: string | null;
@@ -281,6 +301,45 @@ export default function PresentationControlPage() {
   const [sermonNotes, setSermonNotes] = useState<Record<string, string>>({});
   const [notesOpen, setNotesOpen] = useState(false);
 
+  const [notesLoaded, setNotesLoaded] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const saved = window.localStorage.getItem("sermon-speaker-notes-v1");
+        if (saved) {
+          const parsed: unknown = JSON.parse(saved);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            const entries = Object.entries(parsed).filter(
+              (entry): entry is [string, string] => typeof entry[1] === "string"
+            );
+            setSermonNotes(Object.fromEntries(entries));
+          }
+        }
+      } catch {
+        // Keep the controller usable if browser storage is unavailable.
+      }
+      setNotesLoaded(true);
+    });
+
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!notesLoaded) return;
+    try {
+      window.localStorage.setItem(
+        "sermon-speaker-notes-v1",
+        JSON.stringify(sermonNotes)
+      );
+    } catch {
+      // Notes remain available in memory if storage is unavailable.
+    }
+  }, [notesLoaded, sermonNotes]);
+
   const [result, setResult] = useState<LookupResult | null>(null);
   const [slideMode, setSlideMode] = useState<SlideMode>("all");
   const [versesPerSlide, setVersesPerSlide] = useState(2);
@@ -306,6 +365,22 @@ export default function PresentationControlPage() {
   const noteKey = result?.content_type === "sermon"
     ? JSON.stringify([result.title, result.body_text, slideIndex])
     : "";
+
+  useEffect(() => {
+    if (!notesLoaded || result?.content_type !== "sermon") return;
+    setSermonNotes((previous) => {
+      const next = { ...previous };
+      let changed = false;
+      slides.forEach((item, index) => {
+        const key = JSON.stringify([result.title, result.body_text, index]);
+        if (!Object.prototype.hasOwnProperty.call(next, key)) {
+          next[key] = draftSpeakerNotes(item);
+          changed = true;
+        }
+      });
+      return changed ? next : previous;
+    });
+  }, [notesLoaded, result, slides]);
 
   // Remember this device's settings so they only have to be chosen once.
   useEffect(() => {
@@ -1163,7 +1238,7 @@ export default function PresentationControlPage() {
                           }}
                         />
                         <p className="text-xs text-navy-light/70">
-                          Visible only on this controller. Notes are kept for this session.
+                          Private to this controller. Drafts and edits are saved in this browser.
                         </p>
                       </div>
                     )}
