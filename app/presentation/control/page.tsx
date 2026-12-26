@@ -35,23 +35,58 @@ interface Slide {
 }
 
 function draftSpeakerNotes(slide: Slide): string {
-  const lines = slide.text
-    .split(/\n+/)
-    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/\*/g, "").trim())
+  const lines = slide.text.split(/\n+/)
+    .map(line => line.trim().replace(/^(?:[-•]|\d+[.)])\s+/, ""))
     .filter(Boolean);
 
-  const points = lines
-    .flatMap((line) => line.split(/(?<=[.!?])\s+/))
-    .filter(Boolean)
-    .slice(0, 4);
+  const groups: Record<string, string[]> = {
+    "Main Scripture": [],
+    "Explanations": [],
+    "Supporting Scriptures": [],
+    "Quotations": [],
+    "Preacher's notes": [],
+    "Introduction": [],
+  };
 
-  if (!points.length) return "";
+  let section = "Explanations";
 
-  return [
-    `Introduce the point: ${points[0]}`,
-    ...points.slice(1).map((point) => `Explain: ${point}`),
-    "Application: How can the congregation put this into practice?",
-  ].join("\n\n");
+  for (const line of lines) {
+    const clean = line.replace(/\*/g, "").trim();
+    if (/^SLIDE\s+\d+\s*[:.]/i.test(clean)) continue;
+
+    const match = clean.match(
+      /^(main scripture|primary scripture|supporting scriptures?|key quote|quote|preacher['’]s notes?|speaker notes?|first lesson|second lesson)\s*:\s*(.*)$/i
+    );
+
+    if (match) {
+      const label = match[1].toLowerCase();
+      section = label.startsWith("main") || label.startsWith("primary")
+        ? "Main Scripture"
+        : label.startsWith("supporting") ? "Supporting Scriptures"
+        : label.includes("lesson") ? "Introduction"
+        : label.includes("quote") ? "Quotations"
+        : "Preacher's notes";
+      if (match[2]) groups[section].push(
+        section === "Introduction" ? clean : match[2]
+      );
+      continue;
+    }
+
+    if (/^["“‘]/.test(clean)) {
+      groups["Quotations"].push(clean);
+    } else if (/^CHRIST|^C\.C\.C\.|^CHRISTMAS EVE|^SERMON:/i.test(clean)) {
+      groups["Introduction"].push(clean);
+    } else if (section === "Explanations" && clean.length > 0) {
+      groups["Explanations"].push(clean);
+    } else {
+      groups[section].push(clean);
+    }
+  }
+
+  return Object.entries(groups)
+    .filter(([, values]) => values.length > 0)
+    .map(([label, values]) => `${label}\n${values.join("\n")}`)
+    .join("\n\n");
 }
 
 interface ScreenState {
@@ -154,6 +189,43 @@ function sideBySideRows(yo: string[], en: string[]): string[] {
   return rows;
 }
 
+function projectionSlide(slide: Slide, contentType: string | undefined): Slide {
+  if (contentType !== "sermon") return slide;
+
+  const lines = slide.text.split(/\r?\n/).map(line => line.trim());
+  const headingIndex = lines.findIndex(line =>
+    /^(?:\*{1,2})?SLIDE\s+\d+\s*[:.]/i.test(line)
+  );
+  if (headingIndex < 0) return slide;
+
+  const heading = lines[headingIndex]
+    .replace(/^\*{1,2}/, "")
+    .replace(/^SLIDE\s+\d+\s*[:.]\s*/i, "")
+    .replace(/\*+$/, "")
+    .trim();
+
+  if (!heading) return slide;
+
+  const following = lines.slice(headingIndex + 1).filter(Boolean);
+  const first = following[0]?.replace(/^\*+|\*+$/g, "").trim() ?? "";
+  const central = first.length <= 110 &&
+    /^[A-Z0-9\s.,;:!?'’"–—-]+$/.test(first) &&
+    !/^(MAIN|PRIMARY|SUPPORTING|KEY|FIRST|SECOND|PREACHER|SPEAKER)\b/.test(first)
+      ? first : "";
+
+  const scriptureLine = following.find(line =>
+    /^(?:\*{1,2})?(?:main|primary)\s+scripture\s*:/i.test(line)
+  );
+  const scripture = scriptureLine?.replace(/\*/g, "")
+    .replace(/^(?:main|primary)\s+scripture\s*:\s*/i, "").trim() ?? "";
+
+  return {
+    title: heading,
+    text: [central, scripture ? `Main Scripture: ${scripture}` : ""]
+      .filter(Boolean).join("\n\n"),
+  };
+}
+
 function buildSlides(
   result: LookupResult | null,
   slideMode: SlideMode,
@@ -171,6 +243,21 @@ function buildSlides(
       const rows = sideBySideRows(yoStanzas, enStanzas);
       if (slideMode === "split") return rows.map((text) => ({ title: result.title, text }));
       return [{ title: result.title, text: rows.join("\n\n") }];
+    }
+  }
+
+  // Sermons may also use numbered headings such as SLIDE 1:.
+  if (result.content_type === "sermon") {
+    const sermonText = result.body_text;
+    const heading = /^[ \t]*(?:\*{1,2})?SLIDE[ \t]+\d+[ \t]*[:.]/gim;
+    const matches = [...sermonText.matchAll(heading)];
+    if (matches.length > 1) {
+      const parts = matches.map((match, i) => {
+        const start = i === 0 ? 0 : match.index!;
+        const end = matches[i + 1]?.index ?? sermonText.length;
+        return sermonText.slice(start, end).trim();
+      });
+      return parts.map((text) => ({ title: result.title, text }));
     }
   }
 
@@ -361,6 +448,12 @@ export default function PresentationControlPage() {
     [result, slideMode, versesPerSlide, hymnLanguage]
   );
   const slide = slides[Math.min(slideIndex, Math.max(slides.length - 1, 0))] ?? null;
+  const projectedSlide = slide
+    ? projectionSlide(slide, result?.content_type)
+    : null;
+  const nextSlide = slides[slideIndex + 1]
+    ? projectionSlide(slides[slideIndex + 1], result?.content_type)
+    : null;
   const isLive = liveIndex !== null;
   const noteKey = result?.content_type === "sermon"
     ? JSON.stringify([result.title, result.body_text, slideIndex])
@@ -465,8 +558,8 @@ export default function PresentationControlPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             content_type: base.content_type,
-            title: target.title,
-            body_text: target.text,
+            title: projectionSlide(target, base.content_type).title,
+            body_text: projectionSlide(target, base.content_type).text,
             reference: base.reference,
             language: base.language,
             font_family: fontFamily,
@@ -1104,11 +1197,12 @@ export default function PresentationControlPage() {
               </div>
             )}
 
-            <div className="mt-6 space-y-5 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-              <div>
-                <h2 className="font-serif text-xl font-bold text-navy">Presentation Appearance</h2>
-                <p className="mt-1 text-xs text-navy-light/60">Remembered on this device.</p>
-              </div>
+            <details className="mt-4 rounded-xl border border-gray-200 bg-white shadow-sm">
+              <summary className="cursor-pointer px-4 py-3 font-semibold text-navy">
+                Presentation Appearance
+                <span className="ml-2 text-xs font-normal text-navy-light/70">Device settings</span>
+              </summary>
+              <div className="space-y-4 border-t border-gray-100 p-4">
 
               <div>
                 <label className={labelClass}>Font</label>
@@ -1150,7 +1244,8 @@ export default function PresentationControlPage() {
                 </span>
                 <input type="checkbox" checked={autoFit} onChange={(e) => setAutoFit(e.target.checked)} className="h-5 w-5 accent-navy" />
               </label>
-            </div>
+              </div>
+            </details>
           </div>
 
           <div className="md:sticky md:top-6 md:self-start">
@@ -1170,8 +1265,8 @@ export default function PresentationControlPage() {
                   </span>
                 </div>
                 <ScreenPreview
-                  title={slide.title}
-                  text={slide.text}
+                  title={projectedSlide?.title ?? slide.title}
+                  text={projectedSlide?.text ?? slide.text}
                   language={result?.language ?? null}
                   fontFamily={fontFamily}
                   fontSize={fontSize}
@@ -1196,11 +1291,11 @@ export default function PresentationControlPage() {
                   </div>
                   {slides[slideIndex + 1] ? (
                     <div className="space-y-1">
-                      {slides[slideIndex + 1].title && (
-                        <p className="font-semibold text-navy">{slides[slideIndex + 1].title}</p>
+                      {nextSlide?.title && (
+                        <p className="font-semibold text-navy">{nextSlide.title}</p>
                       )}
                       <p className="max-h-32 overflow-y-auto whitespace-pre-wrap text-sm text-navy-light">
-                        {slides[slideIndex + 1].text}
+                        {nextSlide?.text}
                       </p>
                     </div>
                   ) : (
@@ -1215,7 +1310,7 @@ export default function PresentationControlPage() {
                       Whole text
                     </button>
                     <button onClick={() => { setSlideMode("split"); setSlideIndex(0); setLiveIndex(null); }} className={`${chip(slideMode === "split")} ${result?.content_type === "announcement" ? "hidden" : ""}`}>
-                      {result?.content_type === "verse" ? "By verse" : "By stanza"}
+                      {result?.content_type === "verse" ? "By verse" : result?.content_type === "sermon" ? "By slide" : "By stanza"}
                     </button>
                     {slideMode === "split" && result?.content_type === "verse" && (
                       <select
@@ -1232,7 +1327,7 @@ export default function PresentationControlPage() {
                     )}
                     {slides.length > 1 && (
                       <select aria-label="Select slide"
-                        className="rounded-lg border border-gray-300 px-2 py-2 text-sm"
+                        className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-navy"
                         value={slideIndex} onChange={(e) => goTo(Number(e.target.value))}>
                         {slides.map((_, i) => <option key={i} value={i}>Slide {i + 1}</option>)}
                       </select>
@@ -1259,6 +1354,20 @@ export default function PresentationControlPage() {
                         <label htmlFor="speaker-notes" className={labelClass}>
                           Private notes — Slide {slideIndex + 1}
                         </label>
+                        <button
+                          type="button"
+                          className="rounded-lg border border-navy/20 px-3 py-2 text-sm text-navy"
+                          onClick={() => {
+                            if (slide && window.confirm("Replace the notes for this slide with a fresh draft?")) {
+                              setSermonNotes(previous => ({
+                                ...previous,
+                                [noteKey]: draftSpeakerNotes(slide),
+                              }));
+                            }
+                          }}
+                        >
+                          Redraft notes for this slide
+                        </button>
                         <textarea
                           id="speaker-notes"
                           className={inputClass}
