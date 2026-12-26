@@ -2,6 +2,7 @@
 
 
 import ServiceTimer from "@/components/presentation/ServiceTimer";
+import ScreenReminder from "@/components/presentation/ScreenReminder";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import LogoutButton from "@/components/admin/LogoutButton";
@@ -1119,6 +1120,7 @@ export default function PresentationControlPage() {
     <main className="min-h-screen bg-slate-50 px-6 pb-32 pt-8">
       <div className="mx-auto max-w-5xl">
         <ServiceTimer />
+        <ScreenReminder screen={onScreen} />
         <div className="mb-4 flex justify-end">
         <LogoutButton />
       </div>
