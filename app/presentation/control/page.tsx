@@ -927,7 +927,10 @@ export default function PresentationControlPage() {
   function goTo(next: number) {
     if (next < 0 || next >= slides.length) return;
     setSlideIndex(next);
-    if (isLive) pushSlide(slides[next], next, result);
+    // Sermon navigation is private until explicitly projected.
+    if (isLive && result?.content_type !== "sermon") {
+      pushSlide(slides[next], next, result);
+    }
   }
 
   async function blankScreen() {
