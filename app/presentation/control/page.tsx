@@ -1082,6 +1082,31 @@ export default function PresentationControlPage() {
     `rounded-lg px-3 py-2 text-sm font-semibold ${active ? "bg-navy text-gold" : "bg-gray-100 text-navy"}`;
 
   const [studioMode, setStudioMode] = useState<"prepare" | "live">("prepare");
+
+  const [scriptureHeight, setScriptureHeight] = useState(240);
+  const [notesHeight, setNotesHeight] = useState(240);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("presenter-panel-sizes");
+      if (!saved) return;
+      const sizes = JSON.parse(saved);
+      if (typeof sizes.scripture === "number")
+        setScriptureHeight(Math.max(120, Math.min(600, sizes.scripture)));
+      if (typeof sizes.notes === "number")
+        setNotesHeight(Math.max(120, Math.min(600, sizes.notes)));
+    } catch {}
+  }, []);
+
+  function savePanelSizes(scripture: number, notes: number) {
+    setScriptureHeight(scripture);
+    setNotesHeight(notes);
+    try {
+      localStorage.setItem("presenter-panel-sizes",
+        JSON.stringify({ scripture, notes }));
+    } catch {}
+  }
+
   const [scriptureOnScreen, setScriptureOnScreen] = useState<string | null>(null);
   const [scriptureBusy, setScriptureBusy] = useState(false);
 
@@ -1448,8 +1473,36 @@ export default function PresentationControlPage() {
                         : `Slide ${liveIndex + 1} is live`}
                   </span>
                 </div>
+                {result?.content_type === "sermon" && (
+                  <details className="mb-4 rounded-xl border border-navy/15 bg-white p-4">
+                    <summary className="cursor-pointer font-semibold text-navy">
+                      Workspace layout
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      <label className="block text-sm text-navy">
+                        Scripture panel — {scriptureHeight}px
+                        <input type="range" min={120} max={600} step={20}
+                          className="block w-full"
+                          value={scriptureHeight}
+                          onChange={e => savePanelSizes(Number(e.target.value), notesHeight)} />
+                      </label>
+                      <label className="block text-sm text-navy">
+                        Speaker Notes — {notesHeight}px
+                        <input type="range" min={120} max={600} step={20}
+                          className="block w-full"
+                          value={notesHeight}
+                          onChange={e => savePanelSizes(scriptureHeight, Number(e.target.value))} />
+                      </label>
+                      <button type="button"
+                        className="rounded-lg border border-navy/20 px-3 py-2 text-sm text-navy"
+                        onClick={() => savePanelSizes(240, 240)}>
+                        Reset sizes
+                      </button>
+                    </div>
+                  </details>
+                )}
                 {result?.content_type === "sermon" && (sermonScriptures.length > 0 || scriptureOnScreen) && (
-                  <div className="mb-4 rounded-xl border border-gold/50 bg-white p-4">
+                  <div style={{ maxHeight: scriptureHeight, overflowY: "auto" }} className="mb-4 rounded-xl border border-gold/50 bg-white p-4">
                     <h3 className="font-semibold text-navy">Sermon scriptures</h3>
                     <p className="mb-3 text-xs text-navy-light/70">
                       {studioMode === "live" ? "Tap a reference to project it immediately." : "Switch to Live presentation to project a reference."}
@@ -1720,6 +1773,7 @@ export default function PresentationControlPage() {
                         <textarea
                           id="speaker-notes"
                           className={inputClass}
+                          style={{ height: notesHeight, resize: "vertical" }}
                           rows={6}
                           placeholder="Add reminders, explanations or speaking points for this slide..."
                           value={sermonNotes[noteKey] ?? ""}
