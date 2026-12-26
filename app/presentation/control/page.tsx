@@ -1,5 +1,7 @@
 "use client";
 
+
+import ServiceTimer from "@/components/presentation/ServiceTimer";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import LogoutButton from "@/components/admin/LogoutButton";
@@ -427,6 +429,17 @@ export default function PresentationControlPage() {
     }
   }, [notesLoaded, sermonNotes]);
 
+  const [serviceReadings, setServiceReadings] = useState([
+    { label: "Introduction", reference: "", language: "english" as "english" | "yoruba" },
+    { label: "First Lesson", reference: "", language: "english" as "english" | "yoruba" },
+    { label: "Second Lesson", reference: "", language: "english" as "english" | "yoruba" },
+  ]);
+  const [readingBusy, setReadingBusy] = useState(false);
+
+  function updateReading(index: number, patch: Partial<(typeof serviceReadings)[number]>) {
+    setServiceReadings(prev => prev.map((r, i) => i === index ? { ...r, ...patch } : r));
+  }
+
   const [result, setResult] = useState<LookupResult | null>(null);
   const [slideMode, setSlideMode] = useState<SlideMode>("all");
   const [versesPerSlide, setVersesPerSlide] = useState(2);
@@ -728,6 +741,55 @@ export default function PresentationControlPage() {
     );
   }
 
+  async function projectServiceReading(index: number) {
+    if (readingBusy || scriptureBusy || studioMode !== "live") return;
+    const reading = serviceReadings[index];
+    const match = reading.reference.trim().match(/^(.+?)\s+(\d+)\s*:\s*(\d+)(?:\s*[-–]\s*(\d+))?$/);
+    if (!match || Number(match[4] || match[3]) < Number(match[3])) {
+      setStatus("Enter a valid reference such as John 3:16-18.");
+      return;
+    }
+    setReadingBusy(true);
+    setStatus(`Looking up ${reading.label}...`);
+    try {
+      const lookup = await fetch("/api/presentation/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "verse", book: canonicalBook(match[1]) ?? match[1],
+          chapter: match[2], verseStart: match[3],
+          verseEnd: match[4] || match[3], language: reading.language
+        })
+      });
+      const data = (await lookup.json()) as LookupResult;
+      if (!lookup.ok || !data.body_text?.trim()) {
+        setStatus("No passage found. Check the reference and language.");
+        return;
+      }
+      const res = await fetch("/api/presentation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content_type: "verse", title: data.title, body_text: data.body_text,
+          reference: data.reference, language: data.language,
+          font_family: fontFamily, font_size: fontSize,
+          line_spacing: lineSpacing, auto_fit: autoFit
+        })
+      });
+      if (!res.ok) {
+        setStatus("Could not project the reading.");
+        return;
+      }
+      setScriptureOnScreen(`${reading.label}: ${reading.reference}`);
+      setLiveIndex(null);
+      setStatus(`Showing ${reading.label}: ${reading.reference}`);
+    } catch {
+      setStatus("Could not load or project the reading. Try again.");
+    } finally {
+      setReadingBusy(false);
+    }
+  }
+
   function showCurrent() {
     pushSlide(slide, Math.min(slideIndex, Math.max(slides.length - 1, 0)), result);
   }
@@ -977,6 +1039,77 @@ export default function PresentationControlPage() {
   const chip = (active: boolean) =>
     `rounded-lg px-3 py-2 text-sm font-semibold ${active ? "bg-navy text-gold" : "bg-gray-100 text-navy"}`;
 
+  const [studioMode, setStudioMode] = useState<"prepare" | "live">("prepare");
+  const [scriptureOnScreen, setScriptureOnScreen] = useState<string | null>(null);
+  const [scriptureBusy, setScriptureBusy] = useState(false);
+
+  const sermonScriptures = useMemo(() => {
+    if (result?.content_type !== "sermon") return [];
+    const source = (slide?.text ?? "") + "\n" + (sermonNotes[noteKey] ?? "");
+    const pattern = /\b((?:[1-3]\s*)?[A-Za-z]+(?:\s+of\s+[A-Za-z]+)?)\s+(\d{1,3}):(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?/g;
+    const found: { label: string; book: string; chapter: string; start: string; end: string }[] = [];
+    for (const match of source.matchAll(pattern)) {
+      const bookName = canonicalBook(match[1].trim());
+      if (!bookName) continue;
+      const label = `${bookName} ${match[2]}:${match[3]}${match[4] ? "–" + match[4] : ""}`;
+      if (!found.some(item => item.label === label)) {
+        found.push({ label, book: bookName, chapter: match[2], start: match[3], end: match[4] ?? "" });
+      }
+    }
+    return found;
+  }, [result?.content_type, slide?.text, sermonNotes, noteKey]);
+
+  const [noteBibleLanguage, setNoteBibleLanguage] = useState<"english" | "yoruba">("english");
+  const [noteBibleText, setNoteBibleText] = useState("");
+
+  async function projectSermonScripture(
+    item: typeof sermonScriptures[number],
+    selectedLanguage: "english" | "yoruba" = noteBibleLanguage
+  ) {
+    if (scriptureBusy) return;
+    setScriptureBusy(true);
+    setStatus(`Looking up ${item.label}...`);
+    try {
+      const lookup = await fetch("/api/presentation/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "verse", book: item.book, chapter: item.chapter,
+          verseStart: item.start, verseEnd: item.end,
+          language: selectedLanguage
+        })
+      });
+      const data = await lookup.json();
+      if (!lookup.ok || !data.body_text?.trim()) {
+        setStatus(data.error || `No passage found for ${item.label}.`);
+        return;
+      }
+      setNoteBibleText(data.body_text);
+      const res = await fetch("/api/presentation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content_type: "verse", title: data.title, body_text: data.body_text,
+          reference: data.reference, language: data.language,
+          font_family: fontFamily, font_size: fontSize,
+          line_spacing: lineSpacing, auto_fit: autoFit
+        })
+      });
+      if (!res.ok) {
+        const error = await res.text();
+        setStatus(`Projection failed: ${error || res.status}`);
+        return;
+      }
+      setScriptureOnScreen(item.label);
+      setLiveIndex(null);
+      setStatus(`Showing ${item.label} (${selectedLanguage}).`);
+    } catch {
+      setStatus("Could not load or project the passage. Try again.");
+    } finally {
+      setScriptureBusy(false);
+    }
+  }
+
   const onScreenLabel =
     !onScreen || onScreen.content_type === "blank"
       ? "Nothing (blank screen)"
@@ -985,6 +1118,7 @@ export default function PresentationControlPage() {
   return (
     <main className="min-h-screen bg-slate-50 px-6 pb-32 pt-8">
       <div className="mx-auto max-w-5xl">
+        <ServiceTimer />
         <div className="mb-4 flex justify-end">
         <LogoutButton />
       </div>
@@ -1052,8 +1186,15 @@ export default function PresentationControlPage() {
 
         <AutoPanel voice={voice} />
 
-        <div className="grid gap-8 md:grid-cols-2">
-          <div>
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <span className="text-sm font-semibold text-navy">Studio mode</span>
+          <button type="button" className={chip(studioMode === "prepare")}
+            onClick={() => setStudioMode("prepare")}>Preparation</button>
+          <button type="button" className={chip(studioMode === "live")}
+            onClick={() => setStudioMode("live")}>Live presentation</button>
+        </div>
+        <div className={studioMode === "live" ? "grid gap-4" : "grid gap-8 md:grid-cols-2"}>
+          <div className={studioMode === "live" ? "hidden" : ""}>
             <div className="mb-4 flex flex-wrap gap-2">
               <button onClick={() => setTab("verse")} className={tabClass(tab === "verse")}>
                 Bible Verse
@@ -1264,6 +1405,70 @@ export default function PresentationControlPage() {
                         : `Slide ${liveIndex + 1} is live`}
                   </span>
                 </div>
+                {result?.content_type === "sermon" && (sermonScriptures.length > 0 || scriptureOnScreen) && (
+                  <div className="mb-4 rounded-xl border border-gold/50 bg-white p-4">
+                    <h3 className="font-semibold text-navy">Sermon scriptures</h3>
+                    <p className="mb-3 text-xs text-navy-light/70">
+                      {studioMode === "live" ? "Tap a reference to project it immediately." : "Switch to Live presentation to project a reference."}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {sermonScriptures.map(item => (
+                        <button key={item.label} type="button"
+                          disabled={studioMode !== "live" || scriptureBusy}
+                          className={chip(scriptureOnScreen === item.label)}
+                          onClick={() => void projectSermonScripture(item)}>
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                    {scriptureOnScreen && (
+                      <button type="button" className="mt-3 rounded-lg bg-navy px-4 py-2 text-sm font-semibold text-gold"
+                        onClick={async () => {
+                          await pushSlide(slide, slideIndex, result);
+                          setScriptureOnScreen(null);
+                        }}>
+                        Return to sermon slide
+                      </button>
+                    )}
+                  </div>
+                )}
+                {result?.content_type === "sermon" && (
+                  <div className="mb-4 rounded-xl border border-gold/50 bg-white p-4">
+                    <h3 className="font-semibold text-navy">Service readings</h3>
+                    <p className="mb-3 text-xs text-navy-light/70">
+                      Prepare each passage separately. Switch to Live presentation to project.
+                    </p>
+                    <div className="space-y-3">
+                      {serviceReadings.map((reading, index) => (
+                        <div key={reading.label} className="rounded-lg border border-navy/15 p-3">
+                          <label className="mb-1 block text-sm font-semibold text-navy">
+                            {reading.label}
+                            <input className={inputClass}
+                              placeholder="e.g. John 3:16-18"
+                              value={reading.reference}
+                              onChange={e => updateReading(index, { reference: e.target.value })}
+                            />
+                          </label>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            {(["english", "yoruba"] as const).map(lang => (
+                              <button key={lang} type="button"
+                                className={chip(reading.language === lang)}
+                                onClick={() => updateReading(index, { language: lang })}>
+                                {lang === "english" ? "English" : "Yorùbá"}
+                              </button>
+                            ))}
+                            <button type="button"
+                              disabled={studioMode !== "live" || readingBusy || scriptureBusy || !reading.reference.trim()}
+                              className="rounded-lg bg-navy px-3 py-2 text-sm font-semibold text-gold disabled:opacity-40"
+                              onClick={() => void projectServiceReading(index)}>
+                              Project reading
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <ScreenPreview
                   title={projectedSlide?.title ?? slide.title}
                   text={projectedSlide?.text ?? slide.text}
@@ -1368,6 +1573,30 @@ export default function PresentationControlPage() {
                         >
                           Redraft notes for this slide
                         </button>
+                        {sermonScriptures.length > 0 && (
+                          <div className="space-y-3 rounded-lg border border-navy/15 p-3">
+                            <p className="font-semibold text-navy">Scriptures in these notes</p>
+                            <div className="flex gap-2">
+                              {(["english", "yoruba"] as const).map(lang => (
+                                <button key={lang} type="button"
+                                  className={chip(noteBibleLanguage === lang)}
+                                  onClick={() => setNoteBibleLanguage(lang)}>
+                                  {lang === "english" ? "English (KJV)" : "Yorùbá"}
+                                </button>
+                              ))}
+                            </div>
+                            {sermonScriptures.map(item => (
+                              <button key={item.label} type="button"
+                                disabled={scriptureBusy}
+                                className="block w-full rounded-lg border border-navy/20 px-3 py-2 text-left font-semibold text-navy"
+                                onClick={() => void projectSermonScripture(item)}>
+                                {item.label} — Project passage
+                              </button>
+                            ))}
+                            {noteBibleText && <p className="whitespace-pre-wrap text-navy">{noteBibleText}</p>}
+                            <p role="status" className="text-sm text-navy">{status}</p>
+                          </div>
+                        )}
                         <textarea
                           id="speaker-notes"
                           className={inputClass}
