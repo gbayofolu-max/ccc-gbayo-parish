@@ -195,37 +195,69 @@ function sideBySideRows(yo: string[], en: string[]): string[] {
 function projectionSlide(slide: Slide, contentType: string | undefined): Slide {
   if (contentType !== "sermon") return slide;
 
-  const lines = slide.text.split(/\r?\n/).map(line => line.trim());
-  const headingIndex = lines.findIndex(line =>
-    /^(?:\*{1,2})?SLIDE\s+\d+\s*[:.]/i.test(line)
-  );
-  if (headingIndex < 0) return slide;
-
-  const heading = lines[headingIndex]
-    .replace(/^\*{1,2}/, "")
-    .replace(/^SLIDE\s+\d+\s*[:.]\s*/i, "")
-    .replace(/\*+$/, "")
+  const clean = (line: string) => line.trim()
+    .replace(/^#{1,6}\s*/, "")
+    .replace(/^\*{1,2}|\*{1,2}$/g, "")
     .trim();
 
-  if (!heading) return slide;
+  const lines = slide.text.split(/\r?\n/).map(clean);
+  const headingPattern =
+    /^(?:(?:sermon|presentation)\s+)?(?:slide|screen|page)\s+\d+\s*[:.—–-]\s*/i;
 
-  const following = lines.slice(headingIndex + 1).filter(Boolean);
-  const first = following[0]?.replace(/^\*+|\*+$/g, "").trim() ?? "";
-  const central = first.length <= 110 &&
-    /^[A-Z0-9\s.,;:!?'’"–—-]+$/.test(first) &&
-    !/^(MAIN|PRIMARY|SUPPORTING|KEY|FIRST|SECOND|PREACHER|SPEAKER)\b/.test(first)
-      ? first : "";
+  const headingIndex = lines.findIndex(line => headingPattern.test(line));
 
-  const scriptureLine = following.find(line =>
-    /^(?:\*{1,2})?(?:main|primary)\s+scripture\s*:/i.test(line)
-  );
-  const scripture = scriptureLine?.replace(/\*/g, "")
-    .replace(/^(?:main|primary)\s+scripture\s*:\s*/i, "").trim() ?? "";
+  // Fail closed: never broadcast the raw sermon as a fallback.
+  if (headingIndex < 0) {
+    return { title: slide.title, text: "" };
+  }
+
+  const title = lines[headingIndex].replace(headingPattern, "").trim();
+  const publicLines: string[] = [];
+  let inPublicPoints = false;
+
+  const privateHeading =
+    /\b(?:preach(?:er|ers|ing)?|speaker|speaking|sermon|presenter|presentation|minister|pastor|delivery|personal|private|internal|facilitator|talking|stage)\b.*\b(?:notes?|cues?|guidance|instructions?|prompts?|commentary|remarks?|directions?|tips?|reminders?|script|points?)\b/i;
+
+  const supportingHeading =
+    /^(?:supporting|additional|supplementary|cross[- ]?|related|further)\s+(?:scriptures?|references?|verses?|passages?)\b|^(?:powerful|illustrative|inspirational|key)?\s*(?:quotes?|quotations?|illustrations?|examples?)\b/i;
+
+  const publicScripture =
+    /^(?:main|primary|key|anchor|central|foundation(?:al)?)\s+(?:scripture|text|passage|reading|reference)\s*:\s*(.+)$/i;
+
+  const publicSection =
+    /^(?:major points|main points|key points|sermon points|key takeaways|takeaways|application|conclusion|final challenge|final declaration|declaration|closing declaration|action points)\s*:?\s*$/i;
+
+  for (const line of lines.slice(headingIndex + 1)) {
+    if (!line) continue;
+
+    if (privateHeading.test(line) || supportingHeading.test(line)) break;
+
+    const scripture = line.match(publicScripture);
+    if (scripture) {
+      publicLines.push(`Main Scripture: ${scripture[1]}`);
+      inPublicPoints = false;
+      continue;
+    }
+
+    if (publicSection.test(line)) {
+      publicLines.push(line.replace(/:$/, ""));
+      inPublicPoints = true;
+      continue;
+    }
+
+    // Unknown headings and quotation blocks end public extraction.
+    if (/^[^.!?]{1,85}:\s*/.test(line) ||
+        /^["“‘>]/.test(line) ||
+        /^[-_=]{3,}$/.test(line)) break;
+
+    if (inPublicPoints) {
+      publicLines.push(line);
+    }
+  }
 
   return {
-    title: heading,
-    text: [central, scripture ? `Main Scripture: ${scripture}` : ""]
-      .filter(Boolean).join("\n\n"),
+    title: title || slide.title,
+    text: publicLines.join("\n\n"),
   };
 }
 
@@ -252,7 +284,7 @@ function buildSlides(
   // Sermons may also use numbered headings such as SLIDE 1:.
   if (result.content_type === "sermon") {
     const sermonText = result.body_text;
-    const heading = /^[ \t]*(?:\*{1,2})?SLIDE[ \t]+\d+[ \t]*[:.]/gim;
+    const heading = /^[ \t]*(?:\*{1,2})?(?:(?:SERMON|PRESENTATION)[ \t]+)?(?:SLIDE|SCREEN|PAGE)[ \t]+\d+[ \t]*[:.—–-]/gim;
     const matches = [...sermonText.matchAll(heading)];
     if (matches.length > 1) {
       const parts = matches.map((match, i) => {
@@ -1486,6 +1518,39 @@ export default function PresentationControlPage() {
                   command={voice.lastScroll}
                   onUserScroll={voice.sendRatio}
                 />
+
+                {slides.length > 1 && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-navy/15 bg-white p-3">
+                    <button
+                      type="button"
+                      disabled={slideIndex <= 0}
+                      onClick={() => setSlideIndex(i => Math.max(0, i - 1))}
+                      className="rounded-lg border border-navy/20 px-3 py-2 text-sm font-semibold text-navy disabled:opacity-40"
+                    >
+                      ◀ Preview previous
+                    </button>
+                    <span className="text-xs text-navy">
+                      Private preview: {slideIndex + 1} / {slides.length}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={slideIndex >= slides.length - 1}
+                      onClick={() => setSlideIndex(i => Math.min(slides.length - 1, i + 1))}
+                      className="rounded-lg border border-navy/20 px-3 py-2 text-sm font-semibold text-navy disabled:opacity-40"
+                    >
+                      Preview next ▶
+                    </button>
+                    {liveIndex !== null && liveIndex !== slideIndex && (
+                      <button
+                        type="button"
+                        onClick={() => setSlideIndex(liveIndex)}
+                        className="rounded-lg bg-navy px-3 py-2 text-sm font-semibold text-white"
+                      >
+                        Return to live preview
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 <div className="mt-3 rounded-xl border border-navy/15 bg-white p-4">
                   <div className="mb-2 flex items-center justify-between gap-2">
