@@ -494,9 +494,13 @@ export default function PresentationControlPage() {
     [result, slideMode, versesPerSlide, hymnLanguage]
   );
   const slide = slides[Math.min(slideIndex, Math.max(slides.length - 1, 0))] ?? null;
-  const projectedSlide = slide
+  const [publicEdits, setPublicEdits] = useState<
+    Record<number, { title: string; text: string }>
+  >({});
+  const publicEdit = result?.content_type === "sermon" ? publicEdits[slideIndex] : undefined;
+  const projectedSlide = publicEdit ?? (slide
     ? projectionSlide(slide, result?.content_type)
-    : null;
+    : null);
   const nextSlide = slides[slideIndex + 1]
     ? projectionSlide(slides[slideIndex + 1], result?.content_type)
     : null;
@@ -595,7 +599,7 @@ export default function PresentationControlPage() {
   }, []);
 
   const pushSlide = useCallback(
-    async (target: Slide | null, index: number, base: LookupResult | null) => {
+    async (target: Slide | null, index: number, base: LookupResult | null, approved?: Slide | null) => {
       if (!target || !base) return;
       setStatus("Sending to screen...");
       try {
@@ -604,8 +608,8 @@ export default function PresentationControlPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             content_type: base.content_type,
-            title: projectionSlide(target, base.content_type).title,
-            body_text: projectionSlide(target, base.content_type).text,
+            title: (approved ?? projectionSlide(target, base.content_type)).title,
+            body_text: (approved ?? projectionSlide(target, base.content_type)).text,
             reference: base.reference,
             language: base.language,
             font_family: fontFamily,
@@ -630,6 +634,7 @@ export default function PresentationControlPage() {
   );
 
   function applyResult(data: LookupResult, show: boolean) {
+    setPublicEdits({});
     setResult(data);
     setSlideIndex(0);
     setLiveIndex(null);
@@ -824,7 +829,8 @@ export default function PresentationControlPage() {
   }
 
   function showCurrent() {
-    pushSlide(slide, Math.min(slideIndex, Math.max(slides.length - 1, 0)), result);
+    pushSlide(slide, Math.min(slideIndex, Math.max(slides.length - 1, 0)), result,
+      result?.content_type === "sermon" ? projectedSlide : undefined);
   }
 
   // "Next verse" when the slides have run out: load the following verses of the same chapter (or the earlier ones, for Previous).
@@ -1461,7 +1467,7 @@ export default function PresentationControlPage() {
                     {scriptureOnScreen && (
                       <button type="button" className="mt-3 rounded-lg bg-navy px-4 py-2 text-sm font-semibold text-gold"
                         onClick={async () => {
-                          await pushSlide(slide, slideIndex, result);
+                          await pushSlide(slide, slideIndex, result, projectedSlide);
                           setScriptureOnScreen(null);
                         }}>
                         Return to sermon slide
@@ -1504,6 +1510,50 @@ export default function PresentationControlPage() {
                         </div>
                       ))}
                     </div>
+                  </div>
+                )}
+                {result?.content_type === "sermon" && projectedSlide && (
+                  <div className="mb-4 rounded-xl border border-gold/50 bg-white p-4">
+                    <h3 className="font-semibold text-navy">Public slide editor</h3>
+                    <p className="mb-3 text-xs text-navy-light/70">
+                      Edit the audience preview privately. Changes go live only when you show or update the screen.
+                    </p>
+                    <label className="mb-3 block text-sm font-semibold text-navy">
+                      Public heading
+                      <input
+                        className="mt-1 w-full rounded-lg border border-navy/20 bg-white p-2 text-navy"
+                        value={projectedSlide.title ?? ""}
+                        onChange={e => {
+                          const title = e.target.value;
+                          setPublicEdits(prev => ({
+                            ...prev, [slideIndex]: { title, text: projectedSlide.text }
+                          }));
+                        }}
+                      />
+                    </label>
+                    <label className="block text-sm font-semibold text-navy">
+                      Public slide text
+                      <textarea
+                        rows={5}
+                        className="mt-1 w-full rounded-lg border border-navy/20 bg-white p-2 text-navy"
+                        value={projectedSlide.text}
+                        onChange={e => {
+                          const text = e.target.value;
+                          setPublicEdits(prev => ({
+                            ...prev, [slideIndex]: { title: projectedSlide.title ?? "", text }
+                          }));
+                        }}
+                      />
+                    </label>
+                    <button type="button"
+                      className="mt-2 rounded-lg border border-navy/20 px-3 py-2 text-sm font-semibold text-navy"
+                      onClick={() => setPublicEdits(prev => {
+                        const next = { ...prev };
+                        delete next[slideIndex];
+                        return next;
+                      })}>
+                      Restore original public slide
+                    </button>
                   </div>
                 )}
                 <ScreenPreview
