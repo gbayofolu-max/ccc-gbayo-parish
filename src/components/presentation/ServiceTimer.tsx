@@ -2,11 +2,50 @@
 
 import { useEffect, useState } from "react";
 
+const STORAGE_KEY = "service-timer-v1";
+const PRESETS = [15, 20, 30, 45, 60, 90];
+
 export default function ServiceTimer() {
   const [minutes, setMinutes] = useState(30);
   const [elapsed, setElapsed] = useState(0);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [now, setNow] = useState(0);
+
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (Number.isInteger(saved.minutes) &&
+            saved.minutes >= 1 && saved.minutes <= 240 &&
+            Number.isFinite(saved.elapsed) && saved.elapsed >= 0 &&
+            (saved.startedAt === null ||
+              (Number.isFinite(saved.startedAt) && saved.startedAt > 0))) {
+          setMinutes(saved.minutes);
+          setElapsed(saved.elapsed);
+          setStartedAt(saved.startedAt);
+          setNow(Date.now());
+        }
+      }
+    } catch {
+      // Keep defaults if browser storage is unavailable or invalid.
+    }
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ minutes, elapsed, startedAt })
+      );
+    } catch {
+      // Timer remains usable without persistence.
+    }
+  }, [ready, minutes, elapsed, startedAt]);
 
   useEffect(() => {
     if (startedAt === null) return;
@@ -47,6 +86,30 @@ export default function ServiceTimer() {
       <summary className="cursor-pointer font-semibold text-navy">
         Private service timer
       </summary>
+      <div className="mt-4">
+        <p className="mb-2 text-xs font-semibold text-navy-light">
+          Quick duration
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {PRESETS.map((value) => (
+            <button
+              key={value}
+              type="button"
+              disabled={running || elapsed > 0}
+              aria-pressed={minutes === value}
+              onClick={() => setMinutes(value)}
+              className={`rounded-lg border px-3 py-1.5 text-sm font-semibold
+                disabled:cursor-not-allowed ${
+                minutes === value
+                  ? "border-navy bg-navy text-white"
+                  : "border-navy/20 text-navy"
+              }`}
+            >
+              {value} min
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <div className="min-w-32">
           <p className="text-xs text-navy-light">
