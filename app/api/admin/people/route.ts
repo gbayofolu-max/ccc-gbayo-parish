@@ -42,14 +42,14 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json();
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-  const role = body.role === "admin" || body.role === "operator" ? body.role : null;
+  const role = body.role === "admin" || body.role === "operator" || body.role === "preacher" ? body.role : null;
   const password = typeof body.password === "string" ? body.password : "";
 
   if (!EMAIL.test(email)) {
     return NextResponse.json({ error: "Enter a valid email address" }, { status: 400 });
   }
   if (!role) {
-    return NextResponse.json({ error: "Choose a role: admin or operator" }, { status: 400 });
+    return NextResponse.json({ error: "Choose a role: admin, operator or preacher" }, { status: 400 });
   }
   if (password.length < 10) {
     return NextResponse.json({ error: "The password must be at least 10 characters" }, { status: 400 });

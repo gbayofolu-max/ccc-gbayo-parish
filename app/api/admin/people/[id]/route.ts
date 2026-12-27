@@ -50,7 +50,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
 
   if (typeof body.role === "string") {
-    if (body.role !== "admin" && body.role !== "operator") {
+    if (body.role !== "admin" && body.role !== "operator" && body.role !== "preacher") {
       return NextResponse.json({ error: "Invalid role" }, { status: 400 });
     }
     if (id === access.user.id) {

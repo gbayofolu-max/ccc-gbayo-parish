@@ -1,7 +1,7 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server-auth";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
-export type AppRole = "admin" | "operator";
+export type AppRole = "admin" | "operator" | "preacher";
 
 export const SUPER_ADMIN_EMAIL = "gbayofolu@gmail.com";
 
@@ -42,7 +42,7 @@ export async function requireRole(allowed: AppRole[]): Promise<RoleResult> {
     .eq("id", user.id)
     .maybeSingle();
 
-  const role = row?.role === "admin" || row?.role === "operator" ? (row.role as AppRole) : null;
+  const role = row?.role === "admin" || row?.role === "operator" || row?.role === "preacher" ? (row.role as AppRole) : null;
 
   if (error || !role) {
     return { ok: false, status: 403, error: "No access" };

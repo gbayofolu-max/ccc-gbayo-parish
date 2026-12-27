@@ -37,6 +37,14 @@ interface Slide {
   text: string;
 }
 
+interface ApprovedDeck {
+  sermon_id: number;
+  title: string;
+  slides: string[];
+  revision: number;
+  updated_at: string;
+}
+
 function draftSpeakerNotes(slide: Slide): string {
   const lines = slide.text.split(/\n+/)
     .map(line => line.trim().replace(/^(?:[-•]|\d+[.)])\s+/, ""))
@@ -296,8 +304,12 @@ function buildSlides(
     }
   }
 
-  // Announcements: a line holding only --- starts a new slide, in every mode.
-  if (result.content_type === "announcement" || result.content_type === "sermon") {
+  // Announcements, sermons and approved decks use --- as a slide separator.
+  if (
+    result.content_type === "announcement" ||
+    result.content_type === "sermon" ||
+    result.content_type === "approved_sermon"
+  ) {
     const parts = result.body_text
       .split(/\n\s*---+\s*\n/)
       .map((part) => part.trim())
@@ -420,10 +432,51 @@ export default function PresentationControlPage() {
   const [customBody, setCustomBody] = useState("");
   const [sermonTitle, setSermonTitle] = useState("");
   const [sermonBody, setSermonBody] = useState("");
+  const [approvedDecks, setApprovedDecks] = useState<ApprovedDeck[]>([]);
+  const [approvedDecksLoading, setApprovedDecksLoading] = useState(false);
+  const [approvedDeckError, setApprovedDeckError] = useState("");
+  const [selectedApprovedDeck, setSelectedApprovedDeck] = useState("");
   const [sermonNotes, setSermonNotes] = useState<Record<string, string>>({});
   const [notesOpen, setNotesOpen] = useState(false);
 
   const [notesLoaded, setNotesLoaded] = useState(false);
+
+  useEffect(() => {
+    if (tab !== "sermon") return;
+
+    let cancelled = false;
+    setApprovedDecksLoading(true);
+    setApprovedDeckError("");
+
+    fetch("/api/presentation/approved-sermons", { cache: "no-store" })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || "Could not load approved sermon decks.");
+        }
+        if (!cancelled) {
+          const decks = Array.isArray(data.decks) ? data.decks : [];
+          setApprovedDecks(decks);
+          setSelectedApprovedDeck((current) =>
+            current && decks.some((deck: ApprovedDeck) => String(deck.sermon_id) === current)
+              ? current
+              : decks.length ? String(decks[0].sermon_id) : ""
+          );
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setApprovedDeckError(
+            error instanceof Error ? error.message : "Could not load approved sermon decks."
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setApprovedDecksLoading(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [tab]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1355,31 +1408,88 @@ export default function PresentationControlPage() {
               <div className="space-y-4 rounded-2xl border border-gold/50 bg-white p-6 shadow-sm">
                 <h2 className="font-serif text-xl font-bold text-navy">Sermon Slides</h2>
                 <p className="text-sm text-navy">
-                  Paste your sermon slides below. Put --- on a line by itself between slides.
-                  Preview first, then show on screen.
+                  Load a preacher-approved deck into preview, or prepare slides manually below.
+                  Nothing is sent to the projector until you choose to show it.
                 </p>
-                <div>
-                  <label className={labelClass}>Sermon title</label>
-                  <input className={inputClass} value={sermonTitle}
-                    onChange={(e) => setSermonTitle(e.target.value)}
-                    placeholder="Sermon title" />
+
+                <div className="space-y-2 rounded-xl border border-gold/40 bg-cream/40 p-4">
+                  <label className={labelClass}>Preacher-approved sermons</label>
+                  {approvedDecksLoading ? (
+                    <p className="text-sm text-navy-light">Loading approved decks…</p>
+                  ) : approvedDeckError ? (
+                    <p className="text-sm text-red-600">{approvedDeckError}</p>
+                  ) : approvedDecks.length === 0 ? (
+                    <p className="text-sm text-navy-light">No approved sermon decks are available yet.</p>
+                  ) : (
+                    <>
+                      <select
+                        className={inputClass}
+                        value={selectedApprovedDeck}
+                        onChange={(e) => setSelectedApprovedDeck(e.target.value)}
+                      >
+                        {approvedDecks.map((deck) => (
+                          <option key={deck.sermon_id} value={String(deck.sermon_id)}>
+                            {deck.title}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="w-full rounded-lg border border-navy px-4 py-2 font-semibold text-navy disabled:opacity-40"
+                        disabled={!selectedApprovedDeck}
+                        onClick={() => {
+                          const deck = approvedDecks.find(
+                            (item) => String(item.sermon_id) === selectedApprovedDeck
+                          );
+                          if (!deck || !Array.isArray(deck.slides) || deck.slides.length === 0) {
+                            setStatus("This approved deck has no slides to preview.");
+                            return;
+                          }
+                          applyResult({
+                            content_type: "approved_sermon",
+                            title: deck.title,
+                            body_text: deck.slides.join("\n---\n"),
+                            reference: null,
+                            language: null,
+                            verses: null,
+                          }, false);
+                          setStatus(`“${deck.title}” loaded into preview. It has not been sent live.`);
+                        }}
+                      >
+                        Load approved deck into preview
+                      </button>
+                      <p className="text-xs text-navy-light">
+                        Only approved public slides are loaded. Preacher notes remain private.
+                      </p>
+                    </>
+                  )}
                 </div>
-                <div>
-                  <label className={labelClass}>Slide text</label>
-                  <textarea className={inputClass} rows={12} value={sermonBody}
-                    onChange={(e) => setSermonBody(e.target.value)}
-                    placeholder={"Introduction\\n---\\nMain point\\n---\\nConclusion"} />
+
+                <div className="space-y-4 border-t border-gray-200 pt-4">
+                  <p className="text-sm font-semibold text-navy">Or prepare sermon slides manually</p>
+                  <div>
+                    <label className={labelClass}>Sermon title</label>
+                    <input className={inputClass} value={sermonTitle}
+                      onChange={(e) => setSermonTitle(e.target.value)}
+                      placeholder="Sermon title" />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Slide text</label>
+                    <textarea className={inputClass} rows={12} value={sermonBody}
+                      onChange={(e) => setSermonBody(e.target.value)}
+                      placeholder={"Introduction\\n---\\nMain point\\n---\\nConclusion"} />
+                  </div>
+                  <button type="button" disabled={!sermonBody.trim()}
+                    className="w-full rounded-lg bg-gold px-4 py-3 font-semibold text-navy disabled:opacity-40"
+                    onClick={() => applyResult({
+                      content_type: "sermon",
+                      title: sermonTitle.trim() || "Sermon",
+                      body_text: sermonBody.trim(),
+                      reference: null, language: null, verses: null
+                    }, false)}>
+                    Prepare sermon slides
+                  </button>
                 </div>
-                <button type="button" disabled={!sermonBody.trim()}
-                  className="w-full rounded-lg bg-gold px-4 py-3 font-semibold text-navy disabled:opacity-40"
-                  onClick={() => applyResult({
-                    content_type: "sermon",
-                    title: sermonTitle.trim() || "Sermon",
-                    body_text: sermonBody.trim(),
-                    reference: null, language: null, verses: null
-                  }, false)}>
-                  Prepare sermon slides
-                </button>
               </div>
             )}
 

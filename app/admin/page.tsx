@@ -28,6 +28,10 @@ export default async function AdminDashboardPage() {
 
   const role = adminRow?.role ?? "unknown";
 
+  if (role === "preacher") {
+    redirect("/preacher");
+  }
+
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-10">
       <div className="mx-auto max-w-5xl">
@@ -127,6 +131,15 @@ export default async function AdminDashboardPage() {
               Coming soon
             </p>
           </div>
+
+          <Link href="/admin/sermon-decks" className={cardClass}>
+            <h2 className="font-serif text-lg font-bold text-navy">
+              Sermon Slide Assignments
+            </h2>
+            <p className="mt-1 text-sm text-navy-light/70">
+              Assign sermon preparation to preachers and review deck status.
+            </p>
+          </Link>
 
           {/* Sermon Library */}
           <Link href="/admin/sermons" className={cardClass}>

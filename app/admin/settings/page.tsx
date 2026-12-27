@@ -17,7 +17,7 @@ interface Settings {
 interface Person {
   id: string;
   email: string;
-  role: "admin" | "operator";
+  role: "admin" | "operator" | "preacher";
   created_at: string;
   last_sign_in_at: string | null;
 }
@@ -58,7 +58,7 @@ export default function ChurchSettingsPage() {
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
 
   const [newEmail, setNewEmail] = useState("");
-  const [newRole, setNewRole] = useState<"admin" | "operator">("operator");
+  const [newRole, setNewRole] = useState<"admin" | "operator" | "preacher">("operator");
   const [newPassword, setNewPassword] = useState("");
 
   const [saving, setSaving] = useState(false);
@@ -140,7 +140,7 @@ export default function ChurchSettingsPage() {
     }
   }
 
-  async function changeRole(person: Person, role: "admin" | "operator") {
+  async function changeRole(person: Person, role: "admin" | "operator" | "preacher") {
     setPeopleMessage("");
     setPeopleError("");
 
@@ -294,10 +294,12 @@ export default function ChurchSettingsPage() {
                           person.id === me ||
                           person.email.toLowerCase() === "gbayofolu@gmail.com"
                         }
-                        onChange={(e) => changeRole(person, e.target.value as "admin" | "operator")}
+                        onChange={(e) => changeRole(person, e.target.value as "admin" | "operator" | "preacher")}
                       >
                         <option value="admin">Admin</option>
+                  <option value="preacher">Preacher</option>
                         <option value="operator">Operator</option>
+                  <option value="preacher">Preacher</option>
                       </select>
                     </td>
                     <td className="py-3 pr-4 text-navy-light/70">{formatDate(person.last_sign_in_at)}</td>
@@ -326,9 +328,11 @@ export default function ChurchSettingsPage() {
               <h3 className="mt-6 text-sm font-semibold uppercase tracking-wide text-navy">Add a person</h3>
               <div className="mt-3 grid gap-3 sm:grid-cols-4">
                 <input className={`${inputClass} sm:col-span-2`} placeholder="Email address" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
-                <select className={inputClass} value={newRole} onChange={(e) => setNewRole(e.target.value as "admin" | "operator")}>
+                <select className={inputClass} value={newRole} onChange={(e) => setNewRole(e.target.value as "admin" | "operator" | "preacher")}>
                   <option value="operator">Operator</option>
+                  <option value="preacher">Preacher</option>
                   <option value="admin">Admin</option>
+                  <option value="preacher">Preacher</option>
                 </select>
                 <input className={inputClass} type="text" placeholder="First password (10+ characters)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
               </div>
