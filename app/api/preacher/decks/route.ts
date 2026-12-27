@@ -4,6 +4,12 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
+const fields = "sermon_id,title,theme,first_lesson,second_lesson,outline,slides,private_notes,review_status,revision,approved_at";
+
+function validText(value: unknown, limit: number) {
+  return typeof value === "string" && value.length <= limit;
+}
+
 export async function GET() {
   const access = await requireRole(["preacher"]);
   if (!access.ok) {
@@ -12,14 +18,14 @@ export async function GET() {
 
   const { data: decks, error } = await supabaseAdmin
     .from("sermon_deck_workspaces")
-    .select("sermon_id,slides,private_notes,review_status,revision,approved_at")
+    .select(fields)
     .eq("assigned_to", access.user.id);
 
   if (error) {
     return NextResponse.json({ error: "Unable to load assignments." }, { status: 500 });
   }
 
-  const ids = (decks ?? []).map(d => d.sermon_id);
+  const ids = (decks ?? []).map(d => d.sermon_id).filter(id => id > 0);
   const { data: sermons, error: sermonError } = ids.length
     ? await supabaseAdmin.from("sermons").select("id,title").in("id", ids)
     : { data: [], error: null };
@@ -31,9 +37,42 @@ export async function GET() {
   return NextResponse.json({
     decks: (decks ?? []).map(d => ({
       ...d,
-      title: sermons?.find(s => s.id === d.sermon_id)?.title ?? "Untitled sermon",
+      title: d.title || sermons?.find(s => s.id === d.sermon_id)?.title || "Untitled sermon",
     })),
   }, { headers: { "Cache-Control": "private, no-store" } });
+}
+
+
+export async function POST(req: NextRequest) {
+  const access = await requireRole(["preacher"]);
+  if (!access.ok) {
+    return NextResponse.json({ error: access.error }, { status: access.status });
+  }
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body.title !== "string" ||
+      !body.title.trim() || body.title.length > 250) {
+    return NextResponse.json({ error: "Enter a sermon title (maximum 250 characters)." }, { status: 400 });
+  }
+  const optional = ["theme", "first_lesson", "second_lesson", "outline"] as const;
+  for (const key of optional) {
+    if (body[key] != null && !validText(body[key], 10000)) {
+      return NextResponse.json({ error: "Invalid preparation details." }, { status: 400 });
+    }
+  }
+  const { data, error } = await supabaseAdmin.from("sermon_deck_workspaces")
+    .insert({
+      assigned_to: access.user.id,
+      assigned_by: access.user.id,
+      title: body.title.trim(),
+      theme: body.theme?.trim() || null,
+      first_lesson: body.first_lesson?.trim() || null,
+      second_lesson: body.second_lesson?.trim() || null,
+      outline: body.outline?.trim() || null,
+    }).select(fields).single();
+  if (error) {
+    return NextResponse.json({ error: "Unable to create sermon workspace." }, { status: 500 });
+  }
+  return NextResponse.json({ deck: data }, { status: 201 });
 }
 
 export async function PATCH(req: NextRequest) {
@@ -44,12 +83,28 @@ export async function PATCH(req: NextRequest) {
 
   const body = await req.json().catch(() => null);
   if (!body || !Number.isSafeInteger(body.sermon_id) ||
-      body.sermon_id < 1 || !Number.isSafeInteger(body.revision) ||
+      body.sermon_id === 0 || !Number.isSafeInteger(body.revision) ||
       body.revision < 1 || !["draft", "approved"].includes(body.status) ||
       !Array.isArray(body.slides) || body.slides.length > 200 ||
       !body.private_notes || typeof body.private_notes !== "object" ||
       Array.isArray(body.private_notes)) {
     return NextResponse.json({ error: "Invalid deck." }, { status: 400 });
+  }
+
+  const details: Record<string, string | null> = {};
+  if (body.sermon_id < 0) {
+    if (typeof body.title !== "string" ||
+        !body.title.trim() || body.title.length > 250) {
+      return NextResponse.json({ error: "Enter a sermon title (maximum 250 characters)." }, { status: 400 });
+    }
+    details.title = body.title.trim();
+    for (const key of ["theme", "first_lesson", "second_lesson", "outline"]) {
+      const value = body[key];
+      if (value != null && !validText(value, 10000)) {
+        return NextResponse.json({ error: "Invalid preparation details." }, { status: 400 });
+      }
+      details[key] = value?.trim() || null;
+    }
   }
 
   const slides: string[] = [];
@@ -73,6 +128,7 @@ export async function PATCH(req: NextRequest) {
   const { data, error } = await supabaseAdmin
     .from("sermon_deck_workspaces")
     .update({
+      ...details,
       slides,
       private_notes: notes,
       review_status: body.status,
@@ -83,7 +139,7 @@ export async function PATCH(req: NextRequest) {
     .eq("sermon_id", body.sermon_id)
     .eq("assigned_to", access.user.id)
     .eq("revision", body.revision)
-    .select("sermon_id,slides,private_notes,review_status,revision,approved_at")
+    .select(fields)
     .maybeSingle();
 
   if (error) {

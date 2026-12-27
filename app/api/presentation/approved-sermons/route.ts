@@ -4,62 +4,42 @@ import { requireRole } from "@/lib/auth/roles";
 
 export async function GET() {
   const access = await requireRole(["admin", "operator"]);
-
   if (!access.ok) {
-    return NextResponse.json(
-      { error: access.error },
-      { status: access.status }
-    );
+    return NextResponse.json({ error: access.error }, { status: access.status });
   }
 
-  const { data: workspaces, error: workspaceError } = await supabaseAdmin
+  const { data: workspaces, error } = await supabaseAdmin
     .from("sermon_deck_workspaces")
-    .select("sermon_id, slides, revision, updated_at")
+    .select("sermon_id,title,slides,revision,updated_at")
     .eq("review_status", "approved")
     .order("updated_at", { ascending: false });
 
-  if (workspaceError) {
-    return NextResponse.json(
-      { error: workspaceError.message },
-      { status: 500 }
-    );
+  if (error) {
+    return NextResponse.json({ error: "Unable to load approved decks." }, { status: 500 });
   }
 
-  if (!workspaces?.length) {
-    return NextResponse.json(
-      { decks: [] },
-      { headers: { "Cache-Control": "private, no-store" } }
-    );
-  }
+  const ids = (workspaces ?? [])
+    .filter(w => !w.title && w.sermon_id > 0)
+    .map(w => w.sermon_id);
 
-  const sermonIds = workspaces.map((workspace) => workspace.sermon_id);
-
-  const { data: sermons, error: sermonError } = await supabaseAdmin
-    .from("sermons")
-    .select("id, title")
-    .in("id", sermonIds);
+  const { data: sermons, error: sermonError } = ids.length
+    ? await supabaseAdmin.from("sermons").select("id,title").in("id", ids)
+    : { data: [], error: null };
 
   if (sermonError) {
-    return NextResponse.json(
-      { error: sermonError.message },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Unable to load sermon titles." }, { status: 500 });
   }
 
-  const titles = new Map(
-    (sermons ?? []).map((sermon) => [sermon.id, sermon.title])
-  );
-
-  const decks = workspaces.map((workspace) => ({
-    sermon_id: workspace.sermon_id,
-    title: titles.get(workspace.sermon_id) ?? "Untitled sermon",
-    slides: workspace.slides,
-    revision: workspace.revision,
-    updated_at: workspace.updated_at,
+  const titles = new Map((sermons ?? []).map(s => [s.id, s.title]));
+  const decks = (workspaces ?? []).map(w => ({
+    sermon_id: w.sermon_id,
+    title: w.title || titles.get(w.sermon_id) || "Untitled sermon",
+    slides: w.slides,
+    revision: w.revision,
+    updated_at: w.updated_at,
   }));
 
-  return NextResponse.json(
-    { decks },
-    { headers: { "Cache-Control": "private, no-store" } }
-  );
+  return NextResponse.json({ decks }, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
 }

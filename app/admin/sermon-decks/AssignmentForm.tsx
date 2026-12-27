@@ -8,6 +8,7 @@ type Props = {
   preachers: { id: string; email: string | null }[];
   decks: {
     sermon_id: number;
+    title?: string | null;
     assigned_to: string;
     review_status: string;
     revision: number;
@@ -51,7 +52,7 @@ export default function AssignmentForm({ sermons, preachers, decks }: Props) {
     <>
       <form onSubmit={assign} className="space-y-4 rounded-2xl bg-white p-6 shadow-sm">
         <label className="block space-y-2">
-          <span className="font-semibold text-navy">Sermon</span>
+          <span className="font-semibold text-navy">Existing library sermon (optional assignment)</span>
           <select required className={field} value={sermon} onChange={e => setSermon(e.target.value)}>
             <option value="">Select a sermon</option>
             {sermons.filter(s => !assigned.has(s.id)).map(s => (
@@ -80,7 +81,7 @@ export default function AssignmentForm({ sermons, preachers, decks }: Props) {
           {decks.map(d => (
             <li key={d.sermon_id} className="py-3">
               <p className="font-semibold text-navy">
-                {sermons.find(s => s.id === d.sermon_id)?.title || `Sermon ${d.sermon_id}`}
+                {d.title || sermons.find(s => s.id === d.sermon_id)?.title || `Sermon ${d.sermon_id}`}
               </p>
               <p className="text-sm text-navy-light">
                 {preachers.find(p => p.id === d.assigned_to)?.email || "Preacher account"} · {d.review_status}

@@ -20,7 +20,7 @@ export async function GET() {
       .order("email"),
     supabaseAdmin
       .from("sermon_deck_workspaces")
-      .select("sermon_id,assigned_to,review_status,revision,approved_at"),
+      .select("sermon_id,title,assigned_to,review_status,revision,approved_at"),
   ]);
 
   if (sermons.error || preachers.error || decks.error) {
@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
       assigned_to,
       assigned_by: access.user.id,
     })
-    .select("sermon_id,assigned_to,review_status,revision,approved_at")
+    .select("sermon_id,title,assigned_to,review_status,revision,approved_at")
     .single();
 
   if (error?.code === "23505") {

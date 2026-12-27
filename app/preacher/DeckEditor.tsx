@@ -1,10 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import CreateDeck from "./CreateDeck";
 
 type Deck = {
   sermon_id: number;
   title: string;
+  theme?: string | null;
+  first_lesson?: string | null;
+  second_lesson?: string | null;
+  outline?: string | null;
   slides: string[];
   private_notes: Record<string, string>;
   review_status: "draft" | "approved";
@@ -44,10 +49,16 @@ export default function DeckEditor() {
   return (
     <section className="rounded-2xl border border-gold/30 bg-white p-6 shadow-sm">
       <h2 className="font-serif text-2xl font-bold text-navy">My sermons</h2>
+      <CreateDeck onCreated={created => {
+        setDecks(old => [created, ...old.filter(
+          d => d.sermon_id !== created.sermon_id
+        )]);
+        setSelected(created.sermon_id);
+      }} />
       {loading && <p className="mt-3">Loading assignments…</p>}
       {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
       {!loading && !error && decks.length === 0 &&
-        <p className="mt-3 text-sm text-navy-light">No sermons have been assigned yet.</p>}
+        <p className="mt-3 text-sm text-navy-light">No sermons yet. Create a new sermon or wait for an assignment.</p>}
       <div className="mt-4 space-y-3">
         {decks.map(d => (
           <button key={d.sermon_id} onClick={() => setSelected(d.sermon_id)}
@@ -68,6 +79,13 @@ function Editor({ deck, onSaved, onBack }: {
   onSaved: (d: Deck) => void;
   onBack: () => void;
 }) {
+  const [details, setDetails] = useState({
+    title: deck.title,
+    theme: deck.theme ?? "",
+    first_lesson: deck.first_lesson ?? "",
+    second_lesson: deck.second_lesson ?? "",
+    outline: deck.outline ?? "",
+  });
   const [slides, setSlides] = useState(deck.slides);
   const [notes, setNotes] = useState(deck.private_notes);
   const [index, setIndex] = useState(0);
@@ -105,6 +123,7 @@ function Editor({ deck, onSaved, onBack }: {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sermon_id: deck.sermon_id, revision: deck.revision,
+          ...(deck.sermon_id < 0 ? details : {}),
           slides, private_notes: notes, status,
         }),
       });
@@ -128,6 +147,42 @@ function Editor({ deck, onSaved, onBack }: {
         {dirty ? "Unsaved changes" : deck.review_status === "approved" ? "Approved" : "Draft"} · Revision {deck.revision}
       </p>
       <fieldset disabled={busy} className="space-y-4">
+        {deck.sermon_id < 0 && (
+          <details className="rounded-xl border border-navy/15 p-4">
+            <summary className="cursor-pointer font-semibold text-navy">
+              Sermon preparation details
+            </summary>
+            <div className="mt-4 space-y-3">
+              {([
+                ["title", "Sermon title"],
+                ["theme", "Theme (optional)"],
+                ["first_lesson", "First lesson (optional)"],
+                ["second_lesson", "Second lesson (optional)"],
+                ["outline", "Outline (optional)"],
+              ] as const).map(([key, label]) => (
+                <label key={key} className="block space-y-1">
+                  <span className="font-semibold text-navy">{label}</span>
+                  {key === "outline" ? (
+                    <textarea className={field} rows={6} maxLength={10000}
+                      value={details[key]} onChange={e => {
+                        setDetails({ ...details, [key]: e.target.value });
+                        setDirty(true); setMessage("");
+                      }} />
+                  ) : (
+                    <input className={field} maxLength={key === "title" ? 250 : 10000}
+                      value={details[key]} onChange={e => {
+                        setDetails({ ...details, [key]: e.target.value });
+                        setDirty(true); setMessage("");
+                      }} />
+                  )}
+                </label>
+              ))}
+              <p className="text-sm text-navy-light">
+                Preparation details are private. Use Save draft or Approve deck to save changes.
+              </p>
+            </div>
+          </details>
+        )}
         <div className="flex flex-wrap gap-2">
           {slides.map((_, i) => (
             <button key={i} className={i === index ? "rounded-lg bg-navy px-3 py-2 text-white" : btn}

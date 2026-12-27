@@ -39,7 +39,7 @@ export default async function PreacherStudio() {
           </h2>
           <div className="grid gap-3 sm:grid-cols-3">
             {[
-              ["01", "Review", "Open your assigned sermon."],
+              ["01", "Review", "Create a sermon or open an assigned one."],
               ["02", "Prepare", "Refine slides and private notes."],
               ["03", "Approve", "Confirm the deck is ready for service."],
             ].map(([number, title, description]) => (
