@@ -16,6 +16,7 @@ const navLinks = [
   { name: 'Prayer Request', href: '/prayer-request' },
   { name: 'Contact Us', href: '/contact' },
   { name: 'Prayer Ministry', href: '/prayer-team' },
+  { name: 'Preacher Studio', href: '/preacher' },
   { name: 'Admin', href: '/admin' },
 ];
 
