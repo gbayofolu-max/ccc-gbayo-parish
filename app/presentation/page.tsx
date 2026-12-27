@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { textKey } from "@/lib/voice/readAlong";
+import PublicServiceTimer from "@/components/presentation/PublicServiceTimer";
 import ProjectorScreen, { type ScreenCommand } from "@/components/presentation/ProjectorScreen";
 
 interface PresentationState {
@@ -246,6 +247,8 @@ export default function PresentationPage() {
           command={command}
         />
       )}
+
+      {started && <PublicServiceTimer />}
 
       {debug && (
         <div className="fixed left-2 top-2 z-[60] max-w-[90vw] rounded-lg bg-black/80 p-3 text-left font-mono text-sm leading-6 text-green-300">

@@ -12,6 +12,8 @@ export default function ServiceTimer() {
   const [now, setNow] = useState(0);
 
   const [ready, setReady] = useState(false);
+  const [publicVisible, setPublicVisible] = useState(false);
+  const [syncError, setSyncError] = useState(false);
 
   useEffect(() => {
     try {
@@ -23,6 +25,7 @@ export default function ServiceTimer() {
             Number.isFinite(saved.elapsed) && saved.elapsed >= 0 &&
             (saved.startedAt === null ||
               (Number.isFinite(saved.startedAt) && saved.startedAt > 0))) {
+          setPublicVisible(saved.publicVisible === true);
           setMinutes(saved.minutes);
           setElapsed(saved.elapsed);
           setStartedAt(saved.startedAt);
@@ -40,12 +43,36 @@ export default function ServiceTimer() {
     try {
       window.localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ minutes, elapsed, startedAt })
+        JSON.stringify({ minutes, elapsed, startedAt, publicVisible })
       );
     } catch {
       // Timer remains usable without persistence.
     }
-  }, [ready, minutes, elapsed, startedAt]);
+  }, [ready, minutes, elapsed, startedAt, publicVisible]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const controller = new AbortController();
+    fetch("/api/presentation/timer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        visible: publicVisible,
+        minutes,
+        elapsed,
+        started_at: startedAt,
+      }),
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error("Timer sync failed");
+        setSyncError(false);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSyncError(true);
+      });
+    return () => controller.abort();
+  }, [ready, publicVisible, minutes, elapsed, startedAt]);
 
   useEffect(() => {
     if (startedAt === null) return;
@@ -160,9 +187,25 @@ export default function ServiceTimer() {
               : "Five minutes or less remaining."}
         </p>
       )}
-      <p className="mt-2 text-xs text-navy-light">
-        Only visible on the control page.
-      </p>
+      <div className="mt-4 border-t border-navy/10 pt-3">
+        <button
+          type="button"
+          disabled={!ready}
+          aria-pressed={publicVisible}
+          onClick={() => setPublicVisible((v) => !v)}
+          className="rounded-lg border border-navy/20 px-4 py-2 text-sm font-semibold text-navy"
+        >
+          {publicVisible ? "Hide timer on projector" : "Show timer on projector"}
+        </button>
+        <p className="mt-2 text-xs text-navy-light">
+          {publicVisible ? "Public timer enabled." : "Private timer only."}
+        </p>
+        {syncError && (
+          <p role="alert" className="mt-2 text-sm text-red-700">
+            Timer sync failed. Check the connection before relying on the projector.
+          </p>
+        )}
+      </div>
     </details>
   );
 }
