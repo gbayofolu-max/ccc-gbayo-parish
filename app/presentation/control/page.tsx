@@ -3,7 +3,7 @@
 
 import ServiceTimer from "@/components/presentation/ServiceTimer";
 import ScreenReminder from "@/components/presentation/ScreenReminder";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import LogoutButton from "@/components/admin/LogoutButton";
 import { useAutoMode } from "@/lib/voice/useAutoMode";
@@ -1138,6 +1138,7 @@ export default function PresentationControlPage() {
 
   const [scriptureHeight, setScriptureHeight] = useState(240);
   const [notesHeight, setNotesHeight] = useState(240);
+  const [workspaceSplit, setWorkspaceSplit] = useState(62);
 
   useEffect(() => {
     try {
@@ -1148,6 +1149,8 @@ export default function PresentationControlPage() {
         setScriptureHeight(Math.max(120, Math.min(600, sizes.scripture)));
       if (typeof sizes.notes === "number")
         setNotesHeight(Math.max(120, Math.min(600, sizes.notes)));
+      if (typeof sizes.workspaceSplit === "number")
+        setWorkspaceSplit(Math.max(50, Math.min(75, sizes.workspaceSplit)));
     } catch {}
   }, []);
 
@@ -1156,7 +1159,20 @@ export default function PresentationControlPage() {
     setNotesHeight(notes);
     try {
       localStorage.setItem("presenter-panel-sizes",
-        JSON.stringify({ scripture, notes }));
+        JSON.stringify({ scripture, notes, workspaceSplit }));
+    } catch {}
+  }
+
+  function saveWorkspaceSplit(split: number) {
+    const bounded = Math.max(50, Math.min(75, split));
+    setWorkspaceSplit(bounded);
+    try {
+      localStorage.setItem("presenter-panel-sizes",
+        JSON.stringify({
+          scripture: scriptureHeight,
+          notes: notesHeight,
+          workspaceSplit: bounded,
+        }));
     } catch {}
   }
 
@@ -1237,7 +1253,7 @@ export default function PresentationControlPage() {
 
   return (
     <main className="min-h-screen bg-slate-50 px-6 pb-32 pt-8">
-      <div className="mx-auto max-w-5xl">
+      <div className={`mx-auto ${studioMode === "live" ? "max-w-[1500px]" : "max-w-5xl"}`}>
         <ServiceTimer />
         <ScreenReminder screen={onScreen} />
         <div className="mb-4 flex justify-end">
@@ -1598,6 +1614,22 @@ export default function PresentationControlPage() {
                     </summary>
                     <div className="mt-3 space-y-3">
                       <label className="block text-sm text-navy">
+                        Desktop balance — {workspaceSplit}% slide / {100 - workspaceSplit}% notes
+                        <input
+                          aria-label="Desktop slide and notes workspace balance"
+                          type="range"
+                          min={50}
+                          max={75}
+                          step={1}
+                          className="block w-full"
+                          value={workspaceSplit}
+                          onChange={e => saveWorkspaceSplit(Number(e.target.value))}
+                        />
+                      </label>
+                      <p className="text-xs text-navy-light/70">
+                        On smaller screens, the slide and notes automatically stack vertically.
+                      </p>
+                      <label className="block text-sm text-navy">
                         Scripture panel — {scriptureHeight}px
                         <input type="range" min={120} max={600} step={20}
                           className="block w-full"
@@ -1613,8 +1645,8 @@ export default function PresentationControlPage() {
                       </label>
                       <button type="button"
                         className="rounded-lg border border-navy/20 px-3 py-2 text-sm text-navy"
-                        onClick={() => savePanelSizes(240, 240)}>
-                        Reset sizes
+                        onClick={() => { savePanelSizes(240, 240); saveWorkspaceSplit(62); }}>
+                        Reset layout
                       </button>
                     </div>
                   </details>
@@ -1748,6 +1780,17 @@ export default function PresentationControlPage() {
       </div>
     </details>
                 )}
+
+                <div
+                  className={studioMode === "live" && result?.content_type === "sermon"
+                    ? "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,var(--presenter-main))_minmax(18rem,var(--presenter-side))]"
+                    : "contents"}
+                  style={{
+                    "--presenter-main": `${workspaceSplit}fr`,
+                    "--presenter-side": `${100 - workspaceSplit}fr`,
+                  } as CSSProperties}
+                >
+                  <div className={studioMode === "live" && result?.content_type === "sermon" ? "min-w-0" : "contents"}>
                 <ScreenPreview
                   title={projectedSlide?.title ?? slide.title}
                   text={projectedSlide?.text ?? slide.text}
@@ -1763,8 +1806,11 @@ export default function PresentationControlPage() {
                   command={voice.lastScroll}
                   onUserScroll={voice.sendRatio}
                 />
-
-{result?.content_type === "sermon" && (
+                  </div>
+                  <aside className={studioMode === "live" && result?.content_type === "sermon"
+                    ? "min-w-0 space-y-4"
+                    : "contents"}>
+                    {result?.content_type === "sermon" && (
                   <div className="mt-4 rounded-xl border border-gold/50 bg-white p-4">
                     <button
                       type="button"
@@ -1839,6 +1885,33 @@ export default function PresentationControlPage() {
                     )}
                   </div>
                 )}
+                    <div className="mt-3 rounded-xl border border-navy/15 bg-white p-4">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold uppercase tracking-widest text-navy">Up next</h3>
+                    {slides[slideIndex + 1] && (
+                      <span className="text-xs text-navy-light/70">
+                        Slide {slideIndex + 2} of {slides.length}
+                      </span>
+                    )}
+                  </div>
+                  {slides[slideIndex + 1] ? (
+                    <div className="space-y-1">
+                      {nextSlide?.title && (
+                        <p className="font-semibold text-navy">{nextSlide.title}</p>
+                      )}
+                      <p className="max-h-32 overflow-y-auto whitespace-pre-wrap text-sm text-navy-light">
+                        {nextSlide?.text}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-navy-light/70">End of loaded slides.</p>
+                  )}
+                </div>
+                  </aside>
+                </div>
+
+
+
 
                 {slides.length > 1 && !(studioMode === "live" && result?.content_type === "sermon") && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-navy/15 bg-white p-3">
@@ -1873,28 +1946,7 @@ export default function PresentationControlPage() {
                   </div>
                 )}
 
-                <div className="mt-3 rounded-xl border border-navy/15 bg-white p-4">
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-bold uppercase tracking-widest text-navy">Up next</h3>
-                    {slides[slideIndex + 1] && (
-                      <span className="text-xs text-navy-light/70">
-                        Slide {slideIndex + 2} of {slides.length}
-                      </span>
-                    )}
-                  </div>
-                  {slides[slideIndex + 1] ? (
-                    <div className="space-y-1">
-                      {nextSlide?.title && (
-                        <p className="font-semibold text-navy">{nextSlide.title}</p>
-                      )}
-                      <p className="max-h-32 overflow-y-auto whitespace-pre-wrap text-sm text-navy-light">
-                        {nextSlide?.text}
-                      </p>
-                    </div>
-                  ) : (
-                    <p className="text-sm text-navy-light/70">End of loaded slides.</p>
-                  )}
-                </div>
+
 
                 {(result?.content_type === "verse" || result?.content_type === "hymn" || slides.length > 1) && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white p-3">
@@ -1948,7 +2000,7 @@ export default function PresentationControlPage() {
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-gold/40 bg-white/95 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] backdrop-blur">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3">
+        <div className={`mx-auto flex ${studioMode === "live" ? "max-w-[1500px]" : "max-w-5xl"} flex-wrap items-center gap-3`}>
           <div className="min-w-0 flex-1 text-xs text-navy-light">
             <div className="truncate">
               <span className="font-semibold text-navy">On screen now:</span> {onScreenLabel}
