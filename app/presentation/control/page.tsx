@@ -437,7 +437,7 @@ export default function PresentationControlPage() {
   const [approvedDeckError, setApprovedDeckError] = useState("");
   const [selectedApprovedDeck, setSelectedApprovedDeck] = useState("");
   const [sermonNotes, setSermonNotes] = useState<Record<string, string>>({});
-  const [notesOpen, setNotesOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(true);
 
   const [notesLoaded, setNotesLoaded] = useState(false);
 
@@ -1260,8 +1260,14 @@ export default function PresentationControlPage() {
           </div>
         </div>
 
-        <div className="mb-6 rounded-2xl border border-gold/50 bg-white p-4 shadow-sm">
-          <label className={labelClass}>Quick search</label>
+        <details className="mb-4 rounded-xl border border-navy/15 bg-white p-3 shadow-sm"
+      open={studioMode === "prepare"}>
+      <summary className="cursor-pointer font-semibold text-navy">
+        Quick Search — Bible, hymns and other content
+      </summary>
+      <div className="pt-3">
+
+
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
               className={inputClass}
@@ -1303,7 +1309,9 @@ export default function PresentationControlPage() {
             <input type="checkbox" checked={autoShow} onChange={(e) => setAutoShow(e.target.checked)} className="h-4 w-4 accent-navy" />
             Show on the screen straight away (otherwise it opens as a preview first)
           </label>
-        </div>
+
+      </div>
+    </details>
 
         <AutoPanel voice={voice} />
 
@@ -1612,8 +1620,13 @@ export default function PresentationControlPage() {
                   </details>
                 )}
                 {result?.content_type === "sermon" && (sermonScriptures.length > 0 || scriptureOnScreen) && (
-                  <div style={{ maxHeight: scriptureHeight, overflowY: "auto" }} className="mb-4 rounded-xl border border-gold/50 bg-white p-4">
-                    <h3 className="font-semibold text-navy">Sermon scriptures</h3>
+                  <details className="mb-3 rounded-xl border border-navy/15 bg-white shadow-sm">
+      <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-navy">
+        Sermon scriptures
+      </summary>
+      <div style={{ maxHeight: scriptureHeight, overflowY: "auto" }} className="p-3">
+
+
                     <p className="mb-3 text-xs text-navy-light/70">
                       {studioMode === "live" ? "Tap a reference to project it immediately." : "Switch to Live presentation to project a reference."}
                     </p>
@@ -1636,11 +1649,18 @@ export default function PresentationControlPage() {
                         Return to sermon slide
                       </button>
                     )}
-                  </div>
+
+      </div>
+    </details>
                 )}
                 {result?.content_type === "sermon" && (
-                  <div className="mb-4 rounded-xl border border-gold/50 bg-white p-4">
-                    <h3 className="font-semibold text-navy">Service readings</h3>
+                  <details className="mb-3 rounded-xl border border-navy/15 bg-white shadow-sm">
+      <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-navy">
+        Service readings
+      </summary>
+      <div  className="p-3">
+
+
                     <p className="mb-3 text-xs text-navy-light/70">
                       Prepare each passage separately. Switch to Live presentation to project.
                     </p>
@@ -1673,11 +1693,18 @@ export default function PresentationControlPage() {
                         </div>
                       ))}
                     </div>
-                  </div>
+
+      </div>
+    </details>
                 )}
                 {result?.content_type === "sermon" && projectedSlide && (
-                  <div className="mb-4 rounded-xl border border-gold/50 bg-white p-4">
-                    <h3 className="font-semibold text-navy">Public slide editor</h3>
+                  <details className="mb-3 rounded-xl border border-navy/15 bg-white shadow-sm">
+      <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-navy">
+        Public slide editor
+      </summary>
+      <div  className="p-3">
+
+
                     <p className="mb-3 text-xs text-navy-light/70">
                       Edit the audience preview privately. Changes go live only when you show or update the screen.
                     </p>
@@ -1717,7 +1744,9 @@ export default function PresentationControlPage() {
                       })}>
                       Restore original public slide
                     </button>
-                  </div>
+
+      </div>
+    </details>
                 )}
                 <ScreenPreview
                   title={projectedSlide?.title ?? slide.title}
@@ -1735,7 +1764,83 @@ export default function PresentationControlPage() {
                   onUserScroll={voice.sendRatio}
                 />
 
-                {slides.length > 1 && (
+{result?.content_type === "sermon" && (
+                  <div className="mt-4 rounded-xl border border-gold/50 bg-white p-4">
+                    <button
+                      type="button"
+                      aria-expanded={notesOpen}
+                      onClick={() => setNotesOpen(!notesOpen)}
+                      className="rounded-lg bg-navy px-4 py-2 text-sm font-semibold text-gold"
+                    >
+                      {notesOpen ? "Hide Speaker Notes" : "Speaker Notes"}
+                    </button>
+                    {notesOpen && (
+                      <div className="mt-3 space-y-2">
+                        <label htmlFor="speaker-notes" className={labelClass}>
+                          Private notes — Slide {slideIndex + 1}
+                        </label>
+                        <button
+                          type="button"
+                          className="rounded-lg border border-navy/20 px-3 py-2 text-sm text-navy"
+                          onClick={() => {
+                            if (slide && window.confirm("Replace the notes for this slide with a fresh draft?")) {
+                              setSermonNotes(previous => ({
+                                ...previous,
+                                [noteKey]: draftSpeakerNotes(slide),
+                              }));
+                            }
+                          }}
+                        >
+                          Redraft notes for this slide
+                        </button>
+                        {sermonScriptures.length > 0 && (
+                          <div className="space-y-3 rounded-lg border border-navy/15 p-3">
+                            <p className="font-semibold text-navy">Scriptures in these notes</p>
+                            <div className="flex gap-2">
+                              {(["english", "yoruba"] as const).map(lang => (
+                                <button key={lang} type="button"
+                                  className={chip(noteBibleLanguage === lang)}
+                                  onClick={() => setNoteBibleLanguage(lang)}>
+                                  {lang === "english" ? "English (KJV)" : "Yorùbá"}
+                                </button>
+                              ))}
+                            </div>
+                            {sermonScriptures.map(item => (
+                              <button key={item.label} type="button"
+                                disabled={scriptureBusy}
+                                className="block w-full rounded-lg border border-navy/20 px-3 py-2 text-left font-semibold text-navy"
+                                onClick={() => void projectSermonScripture(item)}>
+                                {item.label} — Project passage
+                              </button>
+                            ))}
+                            {noteBibleText && <p className="whitespace-pre-wrap text-navy">{noteBibleText}</p>}
+                            <p role="status" className="text-sm text-navy">{status}</p>
+                          </div>
+                        )}
+                        <textarea
+                          id="speaker-notes"
+                          className={inputClass}
+                          style={{ height: notesHeight, resize: "vertical" }}
+                          rows={6}
+                          placeholder="Add reminders, explanations or speaking points for this slide..."
+                          value={sermonNotes[noteKey] ?? ""}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            setSermonNotes((previous) => ({
+                              ...previous,
+                              [noteKey]: value,
+                            }));
+                          }}
+                        />
+                        <p className="text-xs text-navy-light/70">
+                          Private to this controller. Drafts and edits are saved in this browser.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {slides.length > 1 && !(studioMode === "live" && result?.content_type === "sermon") && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-navy/15 bg-white p-3">
                     <button
                       type="button"
@@ -1827,81 +1932,7 @@ export default function PresentationControlPage() {
                     )}
                   </div>
                 )}
-                {result?.content_type === "sermon" && (
-                  <div className="mt-4 rounded-xl border border-gold/50 bg-white p-4">
-                    <button
-                      type="button"
-                      aria-expanded={notesOpen}
-                      onClick={() => setNotesOpen(!notesOpen)}
-                      className="rounded-lg bg-navy px-4 py-2 text-sm font-semibold text-gold"
-                    >
-                      {notesOpen ? "Hide Speaker Notes" : "Speaker Notes"}
-                    </button>
-                    {notesOpen && (
-                      <div className="mt-3 space-y-2">
-                        <label htmlFor="speaker-notes" className={labelClass}>
-                          Private notes — Slide {slideIndex + 1}
-                        </label>
-                        <button
-                          type="button"
-                          className="rounded-lg border border-navy/20 px-3 py-2 text-sm text-navy"
-                          onClick={() => {
-                            if (slide && window.confirm("Replace the notes for this slide with a fresh draft?")) {
-                              setSermonNotes(previous => ({
-                                ...previous,
-                                [noteKey]: draftSpeakerNotes(slide),
-                              }));
-                            }
-                          }}
-                        >
-                          Redraft notes for this slide
-                        </button>
-                        {sermonScriptures.length > 0 && (
-                          <div className="space-y-3 rounded-lg border border-navy/15 p-3">
-                            <p className="font-semibold text-navy">Scriptures in these notes</p>
-                            <div className="flex gap-2">
-                              {(["english", "yoruba"] as const).map(lang => (
-                                <button key={lang} type="button"
-                                  className={chip(noteBibleLanguage === lang)}
-                                  onClick={() => setNoteBibleLanguage(lang)}>
-                                  {lang === "english" ? "English (KJV)" : "Yorùbá"}
-                                </button>
-                              ))}
-                            </div>
-                            {sermonScriptures.map(item => (
-                              <button key={item.label} type="button"
-                                disabled={scriptureBusy}
-                                className="block w-full rounded-lg border border-navy/20 px-3 py-2 text-left font-semibold text-navy"
-                                onClick={() => void projectSermonScripture(item)}>
-                                {item.label} — Project passage
-                              </button>
-                            ))}
-                            {noteBibleText && <p className="whitespace-pre-wrap text-navy">{noteBibleText}</p>}
-                            <p role="status" className="text-sm text-navy">{status}</p>
-                          </div>
-                        )}
-                        <textarea
-                          id="speaker-notes"
-                          className={inputClass}
-                          style={{ height: notesHeight, resize: "vertical" }}
-                          rows={6}
-                          placeholder="Add reminders, explanations or speaking points for this slide..."
-                          value={sermonNotes[noteKey] ?? ""}
-                          onChange={(e) => {
-                            const value = e.target.value;
-                            setSermonNotes((previous) => ({
-                              ...previous,
-                              [noteKey]: value,
-                            }));
-                          }}
-                        />
-                        <p className="text-xs text-navy-light/70">
-                          Private to this controller. Drafts and edits are saved in this browser.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
+
               </div>
             ) : (
               <div className="flex min-h-[160px] items-center justify-center rounded-2xl border-2 border-dashed border-gray-300 p-6 text-center text-sm text-navy-light/50">
@@ -1929,21 +1960,23 @@ export default function PresentationControlPage() {
             disabled={result?.content_type === "verse" && result.verses && result.verses.length > 0 ? slideIndex <= 0 && Math.min(...result.verses.map((v) => v.verse)) <= 1 && (parseInt(chapter, 10) || 1) <= 1 : slides.length < 2 || slideIndex <= 0}
             className="rounded-lg border border-navy/20 px-4 py-3 text-sm font-semibold text-navy disabled:opacity-40"
           >
-            ◀ Previous
+            {result?.content_type === "sermon" ? "◀ Preview previous" : "◀ Previous"}
           </button>
           <button
             onClick={showCurrent}
             disabled={!slide}
             className="rounded-lg bg-gold px-6 py-3 text-sm font-bold text-navy disabled:opacity-40"
           >
-            {isLive ? "Update screen" : "Show on screen"}
+            {result?.content_type === "sermon"
+              ? isLive ? "Update live slide" : "Send preview live"
+              : isLive ? "Update screen" : "Show on screen"}
           </button>
           <button
             onClick={() => (slideIndex + 1 < slides.length ? goTo(slideIndex + 1) : void continueVerses(1))}
             disabled={result?.content_type === "verse" && result.verses && result.verses.length > 0 ? false : slides.length < 2 || slideIndex >= slides.length - 1}
             className="rounded-lg border border-navy/20 px-4 py-3 text-sm font-semibold text-navy disabled:opacity-40"
           >
-            Next ▶
+            {result?.content_type === "sermon" ? "Preview next ▶" : "Next ▶"}
           </button>
           <button onClick={blankScreen} className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
             Blank
