@@ -362,27 +362,50 @@ function ScreenPreview(props: {
   step: number;
   command: ScreenCommand | null;
   onUserScroll: (ratio: number) => void;
+  previewHeight: number;
+  onResizeHeight: (height: number) => void;
+  onResizeHeightCommit: (height: number) => void;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ y: number; height: number } | null>(null);
+  const dragHeightRef = useRef(props.previewHeight);
   const [scale, setScale] = useState(0.3);
   const [overflow, setOverflow] = useState(false);
 
   useEffect(() => {
     const el = boxRef.current;
     if (!el) return;
-    const update = () => setScale(el.clientWidth / 1280);
+    const update = () => {
+      setScale(Math.min(el.clientWidth / 1280, el.clientHeight / 720));
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
-  // The same drawing the projector uses, so what you see here is what the congregation sees.
-  // Scroll this preview with your finger and the projector scrolls with it.
+  function finishResize() {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    props.onResizeHeightCommit(dragHeightRef.current);
+  }
+
   return (
     <div>
-      <div ref={boxRef} className="relative aspect-video w-full overflow-hidden rounded-xl border-2 border-gold bg-navy">
-        <div className="absolute left-0 top-0" style={{ width: 1280, height: 720, transform: `scale(${scale})`, transformOrigin: "top left" }}>
+      <div
+        ref={boxRef}
+        className="relative w-full overflow-hidden rounded-xl border-2 border-gold bg-navy"
+        style={{ height: props.previewHeight }}
+      >
+        <div
+          className="absolute left-1/2 top-1/2"
+          style={{
+            width: 1280,
+            height: 720,
+            transform: `translate(-50%, -50%) scale(${scale})`,
+            transformOrigin: "center",
+          }}
+        >
           <ProjectorScreen
             width={1280}
             height={720}
@@ -402,6 +425,60 @@ function ScreenPreview(props: {
             onOverflow={setOverflow}
           />
         </div>
+      </div>
+      <div
+        role="separator"
+        tabIndex={0}
+        aria-label="Resize slide preview height"
+        aria-orientation="horizontal"
+        aria-valuemin={240}
+        aria-valuemax={720}
+        aria-valuenow={props.previewHeight}
+        title="Drag up or down to resize. Use arrow keys for adjustment."
+        className="mt-1 flex h-5 w-full touch-none cursor-row-resize select-none items-center justify-center rounded-md hover:bg-gold/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
+        onPointerDown={event => {
+          event.preventDefault();
+          dragRef.current = { y: event.clientY, height: props.previewHeight };
+          dragHeightRef.current = props.previewHeight;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={event => {
+          if (!dragRef.current) return;
+          const height = Math.max(
+            240,
+            Math.min(720, dragRef.current.height + event.clientY - dragRef.current.y)
+          );
+          dragHeightRef.current = height;
+          props.onResizeHeight(height);
+        }}
+        onPointerUp={event => {
+          finishResize();
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+          }
+        }}
+        onPointerCancel={finishResize}
+        onKeyDown={event => {
+          if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+            event.preventDefault();
+            const height = Math.max(
+              240,
+              Math.min(720, props.previewHeight + (event.key === "ArrowDown" ? 20 : -20))
+            );
+            dragHeightRef.current = height;
+            props.onResizeHeightCommit(height);
+          } else if (event.key === "Home") {
+            event.preventDefault();
+            dragHeightRef.current = 240;
+            props.onResizeHeightCommit(240);
+          } else if (event.key === "End") {
+            event.preventDefault();
+            dragHeightRef.current = 720;
+            props.onResizeHeightCommit(720);
+          }
+        }}
+      >
+        <span className="h-1.5 w-16 rounded-full bg-slate-400" />
       </div>
       {overflow && (
         <p className="mt-2 text-xs font-semibold text-red-600">
@@ -1138,7 +1215,13 @@ export default function PresentationControlPage() {
 
   const [scriptureHeight, setScriptureHeight] = useState(240);
   const [notesHeight, setNotesHeight] = useState(240);
+  const [previewHeight, setPreviewHeight] = useState(405);
   const [workspaceSplit, setWorkspaceSplit] = useState(62);
+  const [notesPanelVisible, setNotesPanelVisible] = useState(true);
+  const [nextPanelVisible, setNextPanelVisible] = useState(true);
+  const workspaceGridRef = useRef<HTMLDivElement>(null);
+  const workspaceSplitRef = useRef(62);
+  const workspaceDividerDragging = useRef(false);
 
   useEffect(() => {
     try {
@@ -1149,31 +1232,104 @@ export default function PresentationControlPage() {
         setScriptureHeight(Math.max(120, Math.min(600, sizes.scripture)));
       if (typeof sizes.notes === "number")
         setNotesHeight(Math.max(120, Math.min(600, sizes.notes)));
-      if (typeof sizes.workspaceSplit === "number")
-        setWorkspaceSplit(Math.max(50, Math.min(75, sizes.workspaceSplit)));
+      if (typeof sizes.previewHeight === "number")
+        setPreviewHeight(Math.max(240, Math.min(720, sizes.previewHeight)));
+      if (typeof sizes.workspaceSplit === "number") {
+        const split = Math.max(50, Math.min(75, sizes.workspaceSplit));
+        setWorkspaceSplit(split);
+        workspaceSplitRef.current = split;
+      }
+      if (typeof sizes.notesPanelVisible === "boolean")
+        setNotesPanelVisible(sizes.notesPanelVisible);
+      if (typeof sizes.nextPanelVisible === "boolean")
+        setNextPanelVisible(sizes.nextPanelVisible);
+      if (typeof sizes.notesOpen === "boolean")
+        setNotesOpen(sizes.notesOpen);
     } catch {}
   }, []);
+
+  function persistPresenterPreferences(
+    patch: Record<string, number | boolean>
+  ) {
+    try {
+      const saved = localStorage.getItem("presenter-panel-sizes");
+      const parsed = saved ? JSON.parse(saved) : {};
+      const current =
+        parsed && typeof parsed === "object" && !Array.isArray(parsed)
+          ? parsed
+          : {};
+
+      localStorage.setItem(
+        "presenter-panel-sizes",
+        JSON.stringify({ ...current, ...patch })
+      );
+    } catch {}
+  }
 
   function savePanelSizes(scripture: number, notes: number) {
     setScriptureHeight(scripture);
     setNotesHeight(notes);
-    try {
-      localStorage.setItem("presenter-panel-sizes",
-        JSON.stringify({ scripture, notes, workspaceSplit }));
-    } catch {}
+    persistPresenterPreferences({ scripture, notes });
+  }
+
+  function savePreviewHeight(height: number) {
+    const bounded = Math.max(240, Math.min(720, height));
+    setPreviewHeight(bounded);
+    persistPresenterPreferences({ previewHeight: bounded });
   }
 
   function saveWorkspaceSplit(split: number) {
     const bounded = Math.max(50, Math.min(75, split));
+    workspaceSplitRef.current = bounded;
     setWorkspaceSplit(bounded);
-    try {
-      localStorage.setItem("presenter-panel-sizes",
-        JSON.stringify({
-          scripture: scriptureHeight,
-          notes: notesHeight,
-          workspaceSplit: bounded,
-        }));
-    } catch {}
+    persistPresenterPreferences({ workspaceSplit: bounded });
+  }
+
+  function updateWorkspaceSplitFromPointer(clientX: number) {
+    const bounds = workspaceGridRef.current?.getBoundingClientRect();
+    if (!bounds) return;
+
+    const available = bounds.width - 44;
+    if (available <= 0) return;
+
+    const mainWidth = clientX - bounds.left - 22;
+    const split = Math.max(
+      50,
+      Math.min(75, Math.round((mainWidth / available) * 100))
+    );
+
+    workspaceSplitRef.current = split;
+    setWorkspaceSplit(split);
+  }
+
+  function finishWorkspaceDividerDrag() {
+    if (!workspaceDividerDragging.current) return;
+
+    workspaceDividerDragging.current = false;
+    persistPresenterPreferences({
+      workspaceSplit: workspaceSplitRef.current,
+    });
+  }
+
+  function resetPresenterWorkspace() {
+    setScriptureHeight(240);
+    setNotesHeight(240);
+    setPreviewHeight(405);
+    setWorkspaceSplit(62);
+    workspaceSplitRef.current = 62;
+    setNotesOpen(true);
+    setNotesPanelVisible(true);
+    setNextPanelVisible(true);
+
+    persistPresenterPreferences({
+      scripture: 240,
+      notes: 240,
+      previewHeight: 405,
+      workspaceSplit: 62,
+      notesOpen: true,
+      notesPanelVisible: true,
+      nextPanelVisible: true,
+    });
   }
 
   const [scriptureOnScreen, setScriptureOnScreen] = useState<string | null>(null);
@@ -1629,6 +1785,41 @@ export default function PresentationControlPage() {
                       <p className="text-xs text-navy-light/70">
                         On smaller screens, the slide and notes automatically stack vertically.
                       </p>
+                      <label className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 text-sm text-navy">
+                        Show Speaker Notes
+                        <input
+                          type="checkbox"
+                          checked={notesPanelVisible}
+                          onChange={e => {
+                            setNotesPanelVisible(e.target.checked);
+                            persistPresenterPreferences({
+                              notesPanelVisible: e.target.checked,
+                            });
+                          }}
+                          className="h-4 w-4 accent-navy"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 text-sm text-navy">
+                        Show Up Next
+                        <input
+                          type="checkbox"
+                          checked={nextPanelVisible}
+                          onChange={e => {
+                            setNextPanelVisible(e.target.checked);
+                            persistPresenterPreferences({
+                              nextPanelVisible: e.target.checked,
+                            });
+                          }}
+                          className="h-4 w-4 accent-navy"
+                        />
+                      </label>
+                      <label className="block text-sm text-navy">
+                        Slide preview — {previewHeight}px
+                        <input type="range" min={240} max={720} step={15}
+                          className="block w-full"
+                          value={previewHeight}
+                          onChange={e => savePreviewHeight(Number(e.target.value))} />
+                      </label>
                       <label className="block text-sm text-navy">
                         Scripture panel — {scriptureHeight}px
                         <input type="range" min={120} max={600} step={20}
@@ -1645,8 +1836,8 @@ export default function PresentationControlPage() {
                       </label>
                       <button type="button"
                         className="rounded-lg border border-navy/20 px-3 py-2 text-sm text-navy"
-                        onClick={() => { savePanelSizes(240, 240); saveWorkspaceSplit(62); }}>
-                        Reset layout
+                        onClick={resetPresenterWorkspace}>
+                        Reset workspace
                       </button>
                     </div>
                   </details>
@@ -1656,7 +1847,7 @@ export default function PresentationControlPage() {
       <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-navy">
         Sermon scriptures
       </summary>
-      <div style={{ maxHeight: scriptureHeight, overflowY: "auto" }} className="p-3">
+      <div style={{ height: scriptureHeight, minHeight: 120, boxSizing: "border-box", overflowY: "auto" }} className="p-3">
 
 
                     <p className="mb-3 text-xs text-navy-light/70">
@@ -1782,8 +1973,11 @@ export default function PresentationControlPage() {
                 )}
 
                 <div
+                  ref={workspaceGridRef}
                   className={studioMode === "live" && result?.content_type === "sermon"
-                    ? "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,var(--presenter-main))_minmax(18rem,var(--presenter-side))]"
+                    ? notesPanelVisible || nextPanelVisible
+                      ? "grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,var(--presenter-main))_12px_minmax(18rem,var(--presenter-side))]"
+                      : "grid grid-cols-1 gap-4"
                     : "contents"}
                   style={{
                     "--presenter-main": `${workspaceSplit}fr`,
@@ -1805,17 +1999,74 @@ export default function PresentationControlPage() {
                   step={voice.stepLines}
                   command={voice.lastScroll}
                   onUserScroll={voice.sendRatio}
+                  previewHeight={previewHeight}
+                  onResizeHeight={setPreviewHeight}
+                  onResizeHeightCommit={savePreviewHeight}
                 />
                   </div>
+                  {studioMode === "live" && result?.content_type === "sermon" && (notesPanelVisible || nextPanelVisible) && (
+                    <div
+                      role="separator"
+                      tabIndex={0}
+                      aria-label="Resize slide and presenter panels"
+                      aria-orientation="vertical"
+                      aria-valuemin={50}
+                      aria-valuemax={75}
+                      aria-valuenow={workspaceSplit}
+                      aria-valuetext={
+                        workspaceSplit + "% slide, " + (100 - workspaceSplit) + "% presenter panels"
+                      }
+                      title="Drag to resize. Use arrow keys for fine adjustment."
+                      className="hidden w-3 touch-none cursor-col-resize select-none items-center justify-center rounded-full bg-transparent hover:bg-gold/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold xl:flex"
+                      onPointerDown={event => {
+                        event.preventDefault();
+                        workspaceDividerDragging.current = true;
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        updateWorkspaceSplitFromPointer(event.clientX);
+                      }}
+                      onPointerMove={event => {
+                        if (workspaceDividerDragging.current) {
+                          updateWorkspaceSplitFromPointer(event.clientX);
+                        }
+                      }}
+                      onPointerUp={event => {
+                        finishWorkspaceDividerDrag();
+                        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                          event.currentTarget.releasePointerCapture(event.pointerId);
+                        }
+                      }}
+                      onPointerCancel={finishWorkspaceDividerDrag}
+                      onKeyDown={event => {
+                        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                          event.preventDefault();
+                          saveWorkspaceSplit(
+                            workspaceSplit + (event.key === "ArrowRight" ? 2 : -2)
+                          );
+                        } else if (event.key === "Home") {
+                          event.preventDefault();
+                          saveWorkspaceSplit(50);
+                        } else if (event.key === "End") {
+                          event.preventDefault();
+                          saveWorkspaceSplit(75);
+                        }
+                      }}
+                    >
+                      <span className="h-16 w-1 rounded-full bg-slate-400" />
+                    </div>
+                  )}
                   <aside className={studioMode === "live" && result?.content_type === "sermon"
                     ? "min-w-0 space-y-4"
                     : "contents"}>
-                    {result?.content_type === "sermon" && (
+                    {result?.content_type === "sermon" && notesPanelVisible && (
                   <div className="mt-4 rounded-xl border border-gold/50 bg-white p-4">
                     <button
                       type="button"
                       aria-expanded={notesOpen}
-                      onClick={() => setNotesOpen(!notesOpen)}
+                      onClick={() => {
+                        const next = !notesOpen;
+                        setNotesOpen(next);
+                        persistPresenterPreferences({ notesOpen: next });
+                      }}
                       className="rounded-lg bg-navy px-4 py-2 text-sm font-semibold text-gold"
                     >
                       {notesOpen ? "Hide Speaker Notes" : "Speaker Notes"}
@@ -1885,7 +2136,8 @@ export default function PresentationControlPage() {
                     )}
                   </div>
                 )}
-                    <div className="mt-3 rounded-xl border border-navy/15 bg-white p-4">
+                    {nextPanelVisible && (
+<div className="mt-3 rounded-xl border border-navy/15 bg-white p-4">
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <h3 className="text-xs font-bold uppercase tracking-widest text-navy">Up next</h3>
                     {slides[slideIndex + 1] && (
@@ -1907,6 +2159,7 @@ export default function PresentationControlPage() {
                     <p className="text-sm text-navy-light/70">End of loaded slides.</p>
                   )}
                 </div>
+                    )}
                   </aside>
                 </div>
 
